@@ -1,0 +1,2952 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" id="themeColorMeta" content="#0d0b14" />
+  <title>ArHor</title>
+  <style>
+    /* ==========================================================================
+       SECTION 1: THEME TOKENS & BASE LAYOUT
+       ========================================================================== */
+    :root {
+      --bg: #0d0b14;
+      --surface: #151221;
+      --surface-2: #1f1a30;
+      --border: #2f2847;
+      --text: #f3f1fa;
+      --muted: #a19bb8;
+      --accent: #7c3aed;
+      --gold: #eab308;
+      --user-bubble: linear-gradient(135deg, #5b21b6, #7c3aed);
+      --ai-bubble: #181426;
+      --success: #10b981;
+      --danger: #ef4444;
+      --radius: 16px;
+    }
+    body.light {
+      --bg: #f6f4fb;
+      --surface: #ffffff;
+      --surface-2: #efeaf8;
+      --border: #ddd4f0;
+      --text: #171326;
+      --muted: #625b78;
+      --accent: #6d28d9;
+      --gold: #ca8a04;
+      --user-bubble: linear-gradient(135deg, #5b21b6, #7c3aed);
+      --ai-bubble: #ffffff;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; height: 100%; width: 100%;
+      background: var(--bg); color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+    }
+    .app {
+      display: flex; flex-direction: column; height: 100dvh; width: 100%;
+      padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);
+    }
+
+    /* ==========================================================================
+       PRIVATE EDITION PASSWORD GATE (SHA-256 + 10-MIN LOCKOUT)
+       ========================================================================== */
+    .auth-gate {
+      position: fixed; inset: 0; z-index: 9999;
+      background: radial-gradient(circle at top, #1d1536 0%, #0d0b14 75%);
+      display: flex; align-items: center; justify-content: center; padding: 18px;
+    }
+    .auth-gate.hidden { display: none; }
+    .auth-card {
+      width: 100%; max-width: 380px; background: var(--surface);
+      border: 1.5px solid var(--gold); border-radius: 20px; padding: 22px 18px;
+      text-align: center; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.65);
+    }
+    .auth-card h2 {
+      margin: 8px 0 4px; font-size: 20px;
+      background: linear-gradient(90deg, #a78bfa, #facc15);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .auth-card p { margin: 0 0 14px; font-size: 13px; color: var(--muted); }
+    .auth-error {
+      margin-top: 10px; font-size: 12.5px; color: var(--danger);
+      font-weight: 700; min-height: 18px;
+    }
+
+    /* ==========================================================================
+       SECTION 2: HEADER, BANNERS & MODE BAR
+       ========================================================================== */
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 12px; background: var(--surface);
+      border-bottom: 1px solid var(--border); gap: 6px; flex-shrink: 0;
+    }
+    .brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .logo-wrap {
+      width: 36px; height: 36px; border-radius: 11px; overflow: hidden;
+      background: #ffffff; border: 1.5px solid var(--gold);
+      display: grid; place-items: center; flex-shrink: 0;
+    }
+    .logo-wrap img { width: 100%; height: 100%; object-fit: cover; }
+    .logo-fallback {
+      width: 100%; height: 100%; background: linear-gradient(135deg, #5b21b6, #eab308);
+      color: #fff; font-weight: 800; font-size: 13px; display: none; place-items: center;
+    }
+    .brand-info { min-width: 0; }
+    .brand-info h1 {
+      margin: 0; font-size: 16px; font-weight: 800; line-height: 1.1;
+      background: linear-gradient(90deg, #a78bfa, #facc15);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    body.light .brand-info h1 {
+      background: linear-gradient(90deg, #5b21b6, #b45309);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .usage-pill {
+      display: inline-block; font-size: 10.5px; color: var(--gold);
+      font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 155px;
+    }
+    .header-actions { display: flex; gap: 4px; flex-shrink: 0; }
+    .icon-btn {
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 10px; width: 35px; height: 35px;
+      display: grid; place-items: center; cursor: pointer; font-size: 15px; position: relative;
+    }
+    .icon-btn.active-toggle { border-color: var(--gold); background: rgba(234, 179, 8, 0.18); }
+    .badge {
+      position: absolute; top: -4px; left: -4px; background: var(--gold); color: #111;
+      font-size: 10px; font-weight: 800; min-width: 17px; height: 17px; border-radius: 99px;
+      display: none; place-items: center; padding: 0 4px;
+    }
+    .badge.show { display: grid; }
+
+    /* Lucky Day & Info Banners */
+    .lucky-banner {
+      display: none; align-items: center; justify-content: center; gap: 8px;
+      padding: 6px 12px; background: linear-gradient(90deg, rgba(124,58,237,0.28), rgba(234,179,8,0.28));
+      border-bottom: 1px solid var(--gold); color: var(--text); font-size: 12px; font-weight: 700;
+      cursor: pointer; text-align: center;
+    }
+    .lucky-banner.show { display: flex; }
+
+    .toast-bar {
+      position: fixed; top: 64px; left: 50%; transform: translateX(-50%);
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--gold);
+      padding: 8px 14px; border-radius: 99px; font-size: 12.5px; font-weight: 600;
+      z-index: 80; box-shadow: 0 6px 24px rgba(0,0,0,0.45);
+      opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+    }
+    .toast-bar.show { opacity: 1; }
+
+    .mode-bar {
+      display: flex; gap: 6px; padding: 7px 12px; background: var(--surface);
+      border-bottom: 1px solid var(--border); overflow-x: auto; flex-shrink: 0;
+    }
+    .chip {
+      display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px;
+      border-radius: 99px; font-size: 11.5px; font-weight: 600;
+      background: var(--surface-2); color: var(--muted); border: 1px solid var(--border);
+      cursor: pointer; white-space: nowrap;
+    }
+    .chip.active { background: rgba(124, 58, 237, 0.2); color: #c4b5fd; border-color: var(--accent); }
+    body.light .chip.active { color: var(--accent); }
+    .chip.gold.active { background: rgba(234, 179, 8, 0.16); color: var(--gold); border-color: var(--gold); }
+
+    /* Focus Mode (Item 39) */
+    body.focus-mode .mode-bar,
+    body.focus-mode .lucky-banner,
+    body.focus-mode .usage-pill { display: none !important; }
+    body.focus-mode #chat { background: var(--bg); }
+
+    /* ==========================================================================
+       SECTION 3: CHAT AREA & WHATSAPP-STYLE RTL BUBBLES (Items 12, 13, 31, 32)
+       ========================================================================== */
+    #chat {
+      flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .welcome { margin: auto; text-align: center; max-width: 340px; padding: 18px 10px; }
+    .welcome-logo {
+      width: 86px; height: 86px; border-radius: 22px; margin: 0 auto 12px; overflow: hidden;
+      background: #ffffff; border: 2px solid var(--gold);
+      box-shadow: 0 8px 28px rgba(124, 58, 237, 0.35);
+      display: grid; place-items: center;
+    }
+    .welcome-logo img { width: 100%; height: 100%; object-fit: cover; }
+    .welcome h2 { margin: 0 0 4px; font-size: 21px; }
+    .welcome .tagline { font-size: 11px; letter-spacing: 1.5px; color: var(--gold); font-weight: 700; margin-bottom: 10px; }
+    .welcome p { margin: 0 0 16px; color: var(--muted); font-size: 13.5px; line-height: 1.6; }
+    .quick-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .quick-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 10px; text-align: right; font-size: 12px; color: var(--text); cursor: pointer;
+    }
+    .quick-card:active { border-color: var(--gold); }
+
+    @keyframes bubbleIn {
+      from { opacity: 0; transform: translateY(8px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    /* RTL: User on RIGHT, AI on LEFT (like WhatsApp) */
+    .msg {
+      display: flex; flex-direction: column; max-width: 85%; gap: 4px;
+      animation: bubbleIn 0.22s ease-out;
+    }
+    .msg.user {
+      align-self: flex-start;
+      margin-left: auto;
+      margin-right: 0;
+    }
+    .msg.ai {
+      align-self: flex-end;
+      margin-right: auto;
+      margin-left: 0;
+      max-width: 90%;
+    }
+    .bubble {
+      padding: 11px 14px; border-radius: var(--radius); font-size: 14.5px;
+      line-height: 1.65; word-wrap: break-word; border: 1px solid transparent;
+    }
+    .msg.user .bubble {
+      background: var(--user-bubble); color: #fff;
+      border-bottom-right-radius: 4px;
+      border-bottom-left-radius: var(--radius);
+    }
+    .msg.ai .bubble {
+      background: var(--ai-bubble); color: var(--text);
+      border-color: var(--border);
+      border-bottom-left-radius: 4px;
+      border-bottom-right-radius: var(--radius);
+    }
+    .bubble img.preview { max-width: 100%; max-height: 220px; border-radius: 10px; display: block; margin-bottom: 8px; }
+    .speaking-sentence {
+      background: rgba(234, 179, 8, 0.28);
+      border-radius: 4px;
+      padding: 1px 3px;
+    }
+
+    /* Standalone Code Block Wrapper (Item 37) */
+    .code-block-wrap {
+      margin: 8px 0; border-radius: 10px; overflow: hidden;
+      border: 1px solid #2b2640; background: #09070f; direction: ltr; text-align: left;
+    }
+    .code-block-head {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 5px 10px; background: #141022; border-bottom: 1px solid #2b2640;
+      font-size: 11px; color: #a19bb8;
+    }
+    .copy-code-btn {
+      background: rgba(124, 58, 237, 0.25); color: #f3f1fa; border: 1px solid #4c3d7a;
+      border-radius: 6px; padding: 3px 8px; font-size: 11px; cursor: pointer; font-family: inherit;
+    }
+    .bubble pre {
+      background: #09070f; color: #e2e8f0; padding: 10px; margin: 0;
+      overflow-x: auto; direction: ltr; text-align: left; font-size: 12.5px;
+    }
+    .bubble code { background: rgba(127, 127, 127, 0.2); padding: 1px 5px; border-radius: 5px; font-size: 0.9em; }
+    .bubble pre code { background: none; padding: 0; }
+    .bubble a { color: #facc15; text-decoration: underline; }
+    body.light .bubble a { color: #6d28d9; }
+
+    .sources-box { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+    .source-link {
+      font-size: 11px; padding: 4px 8px; border-radius: 8px; background: var(--surface-2);
+      color: var(--gold); text-decoration: none; border: 1px solid var(--border);
+      max-width: 210px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .msg-meta {
+      display: flex; align-items: center; gap: 8px; padding: 0 4px; flex-wrap: wrap;
+    }
+    .msg.user .msg-meta { justify-content: flex-start; }
+    .msg.ai .msg-meta { justify-content: flex-end; }
+    .msg-time { font-size: 10.5px; color: var(--muted); }
+    .tiny-btn { background: none; border: none; color: var(--muted); font-size: 11.5px; cursor: pointer; padding: 2px 4px; }
+    .tiny-btn:active { color: var(--gold); }
+
+    /* ==========================================================================
+       SECTION 4: COMPOSER, COUNTER & GROWING SEND BUTTON (Items 9, 14, 29)
+       ========================================================================== */
+    #pendingImgBar { display: none; align-items: center; gap: 10px; padding: 8px 14px; background: var(--surface); border-top: 1px solid var(--border); }
+    #pendingImgBar.show { display: flex; }
+    #pendingImgThumb { width: 42px; height: 42px; object-fit: cover; border-radius: 8px; }
+
+    .composer-shell {
+      background: var(--surface); border-top: 1px solid var(--border);
+      padding: 8px 12px 6px; flex-shrink: 0;
+    }
+    .composer { display: flex; align-items: flex-end; gap: 8px; }
+    .input-wrap {
+      flex: 1; display: flex; align-items: flex-end; background: var(--surface-2);
+      border: 1px solid var(--border); border-radius: 18px; padding: 6px 10px; gap: 6px;
+    }
+    #promptInput {
+      flex: 1; background: transparent; border: none; color: var(--text); font-size: 14.5px;
+      line-height: 1.45; resize: none; max-height: 110px; outline: none; font-family: inherit; padding: 4px 0;
+    }
+    .mini-btn { background: none; border: none; color: var(--muted); font-size: 19px; cursor: pointer; padding: 4px; }
+    .mini-btn.recording { color: var(--danger); }
+
+    #sendBtn {
+      min-width: 42px; height: 42px; padding: 0 10px; border-radius: 14px; border: none;
+      background: linear-gradient(135deg, #6d28d9, #eab308);
+      color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; flex-shrink: 0;
+      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+      transition: transform 0.16s ease, padding 0.16s ease, background 0.16s ease;
+    }
+    #sendBtn.has-text {
+      padding: 0 14px;
+      transform: scale(1.04);
+    }
+    #sendBtn.is-streaming {
+      background: var(--danger);
+    }
+    #sendBtn:disabled { opacity: 0.5; }
+
+    .composer-footer {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 4px 6px 0; font-size: 11px; color: var(--muted);
+    }
+    .char-counter.over-limit { color: var(--danger); font-weight: 700; }
+
+    /* ==========================================================================
+       SECTION 5: DRAWERS, MODALS, PRICING & KEY LISTS
+       ========================================================================== */
+    .overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.62); display: none; z-index: 40; }
+    .overlay.show { display: block; }
+    .drawer {
+      position: fixed; top: 0; bottom: 0; width: 86%; max-width: 345px;
+      background: var(--surface); z-index: 50; display: flex; flex-direction: column; transition: transform 0.22s ease;
+    }
+    .drawer.right { right: 0; transform: translateX(105%); border-left: 1px solid var(--border); }
+    .drawer.left { left: 0; transform: translateX(-105%); border-right: 1px solid var(--border); }
+    .drawer.open { transform: translateX(0); }
+    .drawer-head { display: flex; justify-content: space-between; align-items: center; padding: 14px; border-bottom: 1px solid var(--border); }
+    .drawer-head h3 { margin: 0; font-size: 16px; }
+    .drawer-body { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+
+    .stats-card {
+      padding: 10px 12px; border-radius: 12px; background: var(--surface-2);
+      border: 1px solid var(--border); font-size: 12px; color: var(--gold); font-weight: 600;
+      line-height: 1.5;
+    }
+    .search-input {
+      width: 100%; padding: 9px 12px; border-radius: 11px; background: var(--surface-2);
+      border: 1px solid var(--border); color: var(--text); font-family: inherit; font-size: 13px; outline: none;
+    }
+
+    .modal { position: fixed; inset: 0; display: none; place-items: center; z-index: 60; padding: 14px; }
+    .modal.show { display: grid; }
+    .modal-card {
+      width: 100%; max-width: 430px; max-height: 88dvh; overflow-y: auto;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 16px;
+    }
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 5px; font-weight: 600; }
+    .field input, .field select, .field textarea {
+      width: 100%; padding: 10px 12px; border-radius: 11px; background: var(--surface-2);
+      border: 1px solid var(--border); color: var(--text); font-family: inherit; font-size: 13.5px; outline: none;
+    }
+    .key-input-row { display: flex; gap: 6px; align-items: center; }
+    .key-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+    .key-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 7px 10px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border);
+      font-size: 12px;
+    }
+    .key-mask { font-family: monospace; direction: ltr; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+    .warning-box {
+      padding: 8px 10px; border-radius: 10px; background: rgba(234, 179, 8, 0.12);
+      border: 1px solid rgba(234, 179, 8, 0.35); color: var(--gold); font-size: 12px; margin-bottom: 10px;
+    }
+
+    .btn {
+      width: 100%; padding: 11px; border-radius: 12px; border: none;
+      background: linear-gradient(135deg, #6d28d9, #7c3aed); color: #fff; font-weight: 700; font-size: 13.5px; cursor: pointer;
+    }
+    .btn.gold { background: linear-gradient(135deg, #ca8a04, #eab308); color: #111; }
+    .btn.secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+
+    .item-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 9px 10px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); }
+    .item-row.active { border-color: var(--gold); }
+    .item-row.pinned { border-right: 3px solid var(--gold); }
+    .item-title { flex: 1; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+    .row-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+    .nb-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .nb-btn { padding: 8px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text); font-size: 12px; cursor: pointer; }
+
+    /* Pricing Cards (Items 21-24) */
+    .toggle-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 9px 11px; border-radius: 11px; background: var(--surface-2);
+      border: 1px solid var(--border); margin-bottom: 8px; font-size: 13px;
+    }
+    .pricing-grid { display: flex; flex-direction: column; gap: 10px; margin: 12px 0; }
+    .price-card {
+      padding: 12px; border-radius: 14px; background: var(--surface-2);
+      border: 1.5px solid var(--border); position: relative;
+    }
+    .price-card.featured { border-color: var(--gold); }
+    .price-card h4 { margin: 0 0 4px; font-size: 15px; display: flex; justify-content: space-between; align-items: center; }
+    .price-tag { font-size: 18px; font-weight: 800; color: var(--gold); margin: 4px 0; }
+    .discount-pill {
+      font-size: 11px; padding: 2px 8px; border-radius: 99px;
+      background: rgba(16, 185, 129, 0.2); color: var(--success); font-weight: 700;
+    }
+    .trust-note { font-size: 11.5px; color: var(--success); font-weight: 600; margin-bottom: 6px; }
+
+    /* ==========================================================================
+       SECTION 6: SMALL SCREENS (< 360px) & CLEAN PDF PRINT CSS (Items 32, 34)
+       ========================================================================== */
+    @media (max-width: 360px) {
+      #chat { padding: 8px; gap: 9px; }
+      .msg, .msg.ai { max-width: 92%; }
+      .bubble { padding: 8px 10px; font-size: 13.5px; }
+      header { padding: 6px 8px; }
+      .icon-btn { width: 32px; height: 32px; font-size: 14px; }
+    }
+
+    @media print {
+      body, html {
+        background: #ffffff !important; color: #111111 !important;
+        height: auto !important; overflow: visible !important;
+      }
+      header, .mode-bar, .lucky-banner, .composer-shell, #pendingImgBar,
+      .overlay, .drawer, .modal, .msg-meta, .copy-code-btn, .toast-bar, .auth-gate {
+        display: none !important;
+      }
+      .app { display: block !important; height: auto !important; }
+      #chat {
+        overflow: visible !important; height: auto !important; padding: 12px !important;
+        background: #ffffff !important;
+      }
+      #chat::before {
+        content: "ArHor AI — تصدير المحادثة";
+        display: block; font-size: 18px; font-weight: 800; color: #4c1d95;
+        border-bottom: 2px solid #eab308; padding-bottom: 8px; margin-bottom: 14px;
+      }
+      .msg {
+        max-width: 100% !important; margin: 8px 0 !important; page-break-inside: avoid;
+      }
+      .msg.printing-hidden { display: none !important; }
+      .msg.user .bubble, .msg.ai .bubble {
+        background: #ffffff !important; color: #111111 !important;
+        border: 1px solid #cccccc !important; border-radius: 10px !important;
+      }
+      .msg.user .bubble::before {
+        content: "المستخدم: "; font-weight: 700; color: #5b21b6;
+      }
+      .msg.ai .bubble::before {
+        content: "ArHor: "; font-weight: 700; color: #b45309;
+      }
+      .code-block-wrap, .bubble pre {
+        background: #f5f5f5 !important; color: #111111 !important; border-color: #cccccc !important;
+      }
+    }
+  </style>
+</head>
+<body>
+
+<!-- PRIVATE ACCESS GATE -->
+<div class="auth-gate" id="privateAuthGate">
+  <div class="auth-card">
+    <div class="welcome-logo" style="width:72px;height:72px;margin-bottom:10px;">
+      <img src="logo.jpg" alt="ArHor" id="gateLogoImg" />
+      <div class="logo-fallback" style="font-size:20px;">ArHor</div>
+    </div>
+    <h2>ArHor</h2>
+    <p>أدخل كلمة المرور للمتابعة</p>
+    <div class="field" style="margin-bottom:10px;">
+      <div class="key-input-row">
+        <input type="password" id="gatePasswordInput" placeholder="••••••••••••" autocomplete="off" />
+        <button type="button" class="icon-btn" id="toggleGatePassBtn" title="إظهار / إخفاء">👁️</button>
+      </div>
+    </div>
+    <button type="button" class="btn gold" id="unlockGateBtn">🔓 دخول</button>
+    <div class="auth-error" id="gateErrorMsg"></div>
+  </div>
+</div>
+
+<div class="app">
+  <!-- HEADER -->
+  <header>
+    <div class="brand">
+      <button class="icon-btn" id="menuBtn" title="المحادثات">☰</button>
+      <div class="logo-wrap">
+        <img src="logo.jpg" alt="ArHor" id="headerLogoImg" />
+        <div class="logo-fallback">AH</div>
+      </div>
+      <div class="brand-info">
+        <h1>ArHor</h1>
+        <span class="usage-pill" id="dailyUsageLabel">باقي لك ∞ رسالة</span>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button class="icon-btn" id="welcomeHomeBtn" title="الشاشة الرئيسية">🏠</button>
+      <button class="icon-btn" id="focusModeBtn" title="وضع التركيز">🧘</button>
+      <button class="icon-btn" id="pricingBtn" title="الأسعار والباقات">💎</button>
+      <button class="icon-btn" id="notebookBtn" title="دفتر مصادري">📚<span class="badge" id="sourceBadge">0</span></button>
+      <button class="icon-btn" id="themeBtn" title="تغيير المظهر">☀️</button>
+      <button class="icon-btn" id="settingsBtn" title="الإعدادات">⚙️</button>
+    </div>
+  </header>
+
+  <!-- LUCKY DAY BANNER (Item 24) -->
+  <div class="lucky-banner" id="luckyBanner">
+    🎉 النهاردة يوم حظ! خصم 10% زيادة
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div class="toast-bar" id="toastBar"></div>
+
+  <!-- MODE CHIPS (Item 28: Mutually Exclusive) -->
+  <div class="mode-bar">
+    <button class="chip active" id="webToggle">🌐 بحث الإنترنت: مفعل</button>
+    <button class="chip gold" id="notebookOnlyToggle">📚 مصادري فقط: متوقف</button>
+    <button class="chip" id="newChatQuick">✨ محادثة جديدة</button>
+    <button class="chip" id="privacyQuickBtn">🔒 الخصوصية</button>
+  </div>
+
+  <!-- MAIN CHAT STREAM -->
+  <main id="chat"></main>
+
+  <!-- PENDING IMAGE BAR -->
+  <div id="pendingImgBar">
+    <img id="pendingImgThumb" alt="preview" />
+    <span style="flex:1;font-size:12.5px;color:var(--muted);">صورة مرفقة مع رسالتك</span>
+    <button class="tiny-btn" id="removePendingImg" style="color:var(--danger);font-size:14px;">✕ حذف</button>
+  </div>
+
+  <!-- COMPOSER & CHARACTER COUNTER (Items 9, 14, 29) -->
+  <div class="composer-shell">
+    <div class="composer">
+      <div class="input-wrap">
+        <button class="mini-btn" id="attachImgBtn" title="إرفاق صورة">🖼️</button>
+        <input type="file" id="chatImgInput" accept="image/*" hidden />
+        <textarea id="promptInput" rows="1" placeholder="اسأل ArHor أي شيء..."></textarea>
+        <button class="mini-btn" id="micBtn" title="إدخال صوتي">🎤</button>
+      </div>
+      <button id="sendBtn" title="إرسال">⬆️</button>
+    </div>
+    <div class="composer-footer">
+      <span class="char-counter" id="charCounter">0 / 50000 حرف</span>
+      <span id="activeProviderHint" style="font-size:10.5px;">Auto • شغال دلوقتي: gemini-4-hydrogen</span>
+    </div>
+  </div>
+</div>
+
+<!-- OVERLAY -->
+<div class="overlay" id="overlay"></div>
+
+<!-- CHATS DRAWER (Items 20, 33, 34, 35, 36, 40) -->
+<aside class="drawer right" id="chatsDrawer">
+  <div class="drawer-head">
+    <h3>💬 محادثاتي</h3>
+    <button class="icon-btn" id="closeChatsDrawerBtn">✕</button>
+  </div>
+  <div class="drawer-body">
+    <div class="stats-card" id="drawerStatsLabel">عدد محادثاتك: 0، عدد مصادرك: 0، عدد رسايلك النهاردة: 0</div>
+    <input type="search" class="search-input" id="chatSearchInput" placeholder="🔍 ابحث في عنوان المحادثات والرسائل..." />
+    <button class="btn" id="newChatBtn">+ محادثة جديدة</button>
+    <button class="btn secondary" id="exportFullChatPdfBtn">📄 تصدير المحادثة كلها</button>
+    <div id="chatList" style="display:flex;flex-direction:column;gap:8px;"></div>
+  </div>
+</aside>
+
+<!-- NOTEBOOK DRAWER -->
+<aside class="drawer left" id="notebookDrawer">
+  <div class="drawer-head">
+    <h3>📚 دفتر مصادري</h3>
+    <button class="icon-btn" id="closeNotebookDrawerBtn">✕</button>
+  </div>
+  <div class="drawer-body">
+    <p style="margin:0;font-size:12px;color:var(--muted);">ارفع ملفاتك (PDF، نصوص، صور) أو أضف ملاحظاتك ليقرأها ArHor ويجيبك منها.</p>
+    <input type="file" id="sourceFileInput" accept=".txt,.md,.csv,.json,.pdf,image/*" multiple hidden />
+    <button class="btn" id="uploadSourceBtn">📤 رفع ملفات (PDF / نص / صورة)</button>
+    <button class="btn secondary" id="addNoteBtn">📝 إضافة ملاحظة نصية</button>
+    <div class="nb-actions" id="notebookQuickActions">
+      <button class="nb-btn" data-instruction="لخّص جميع المصادر المفعلة بشكل منظم بالعربية.">📑 تلخيص المصادر</button>
+      <button class="nb-btn" data-instruction="استخرج أهم النقاط من المصادر المفعلة في قائمة نقطية.">💡 أهم النقاط</button>
+      <button class="nb-btn" data-instruction="أنشئ 5 أسئلة مراجعة مع إجاباتها من المصادر المفعلة.">🎯 أسئلة مراجعة</button>
+      <button class="nb-btn" data-instruction="اربط الأفكار المشتركة بين المصادر المفعلة واشرحها.">🔗 ربط الأفكار</button>
+    </div>
+    <div id="sourceList" style="display:flex;flex-direction:column;gap:8px;"></div>
+  </div>
+</aside>
+
+<!-- SETTINGS MODAL (Items 10, 41, 42) -->
+<div class="modal" id="settingsModal">
+  <div class="modal-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+      <h3 style="margin:0;">⚙️ إعدادات ArHor</h3>
+      <button class="icon-btn" id="closeSettingsModalBtn">✕</button>
+    </div>
+
+    <div class="warning-box">
+      ⚠️ متديش مفتاحك لحد، المفتاح بيتحفظ على جهازك بس
+    </div>
+
+    <div class="field">
+      <label>مزود الذكاء الاصطناعي (Provider)</label>
+      <select id="providerSelect">
+        <option value="gemini">Google Gemini</option>
+        <option value="chatgpt">OpenAI ChatGPT</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label>نموذج الذكاء الاصطناعي (Model)</label>
+      <select id="modelSelect" dir="ltr"></select>
+    </div>
+
+    <div class="field" id="thinkingLevelField">
+      <label>مستوى التفكير (Gemini thinking_level)</label>
+      <select id="thinkingLevelSelect" dir="ltr">
+        <option value="high">high</option>
+        <option value="medium">medium</option>
+        <option value="low">low</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label id="keySlotLabel">مفاتيح API للمزود الحالي (متاح 1 مفتاح في الباقة الحالية)</label>
+      <div class="key-input-row">
+        <input type="password" id="apiKeyInput" placeholder="أدخل مفتاح API هنا..." dir="ltr" />
+        <button type="button" class="icon-btn" id="toggleInputKeyVisBtn" title="إظهار / إخفاء المفتاح">👁️</button>
+        <button type="button" class="icon-btn" id="addApiKeyBtn" title="إضافة المفتاح">➕</button>
+      </div>
+      <div class="key-list" id="providerKeyList"></div>
+    </div>
+
+    <div class="field">
+      <label>شخصية وتعليمات ArHor</label>
+      <textarea id="personaInput" rows="3"></textarea>
+    </div>
+
+    <div style="display:flex;gap:8px;">
+      <button class="btn" id="saveSettingsBtn">💾 حفظ الإعدادات</button>
+      <button class="btn secondary" id="openTermsFromSettingsBtn" style="width:auto;padding:11px 14px;">🔒 الخصوصية</button>
+    </div>
+  </div>
+</div>
+
+<!-- ADD NOTE MODAL (Item 16) -->
+<div class="modal" id="noteModal">
+  <div class="modal-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+      <h3 style="margin:0;">📝 إضافة ملاحظة لدفتر المصادر</h3>
+      <button class="icon-btn" id="closeNoteModalBtn">✕</button>
+    </div>
+    <div class="field"><label>عنوان الملاحظة</label><input type="text" id="noteTitleInput" placeholder="مثلاً: ملخص الفصل الأول" /></div>
+    <div class="field"><label>المحتوى</label><textarea id="noteContentInput" rows="6" placeholder="الصق النص هنا..."></textarea></div>
+    <button class="btn" id="saveNoteBtn">حفظ في دفتر المصادر</button>
+  </div>
+</div>
+
+<!-- ONBOARDING MODAL (Item 19) -->
+<div class="modal" id="onboardingModal">
+  <div class="modal-card">
+    <div style="text-align:center;margin-bottom:12px;">
+      <div class="welcome-logo" style="width:68px;height:68px;margin-bottom:8px;">
+        <img src="logo.jpg" alt="ArHor" id="onboardLogoImg" />
+        <div class="logo-fallback">AH</div>
+      </div>
+      <h3 style="margin:0;">مرحباً بك في ArHor 👋</h3>
+      <p style="margin:4px 0 0;font-size:12.5px;color:var(--muted);">3 خطوات سريعة للبدء</p>
+    </div>
+
+    <div class="warning-box">⚠️ متديش مفتاحك لحد، المفتاح بيتحفظ على جهازك بس</div>
+
+    <div class="field">
+      <label>1- حط مفتاحك (Gemini أو ChatGPT)</label>
+      <div class="key-input-row">
+        <input type="password" id="onboardKeyInput" placeholder="AIzaSy... أو sk-..." dir="ltr" />
+        <button type="button" class="icon-btn" id="toggleOnboardKeyVisBtn">👁️</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>2- اختار المزود وموديلك</label>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <select id="onboardProviderSelect">
+          <option value="gemini">Gemini</option>
+          <option value="chatgpt">ChatGPT</option>
+        </select>
+        <select id="onboardModelSelect" dir="ltr"></select>
+      </div>
+    </div>
+
+    <button class="btn gold" id="finishOnboardingBtn">3- ابدأ الآن 🚀</button>
+  </div>
+</div>
+
+<!-- PRICING MODAL (Items 21, 22, 23, 24) -->
+<div class="modal" id="pricingModal">
+  <div class="modal-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <h3 style="margin:0;">💎 باقات وأسعار ArHor</h3>
+      <button class="icon-btn" id="closePricingModalBtn">✕</button>
+    </div>
+
+    <div class="lucky-banner" id="modalLuckyBanner" style="border-radius:10px;margin-bottom:10px;">
+      🎉 النهاردة يوم حظ! خصم 10% زيادة
+    </div>
+
+    <label class="toggle-row">
+      <span>🎓 أنا طالب (جامعي / مدرسي)</span>
+      <input type="checkbox" id="studentDiscountToggle" />
+    </label>
+
+    <label class="toggle-row">
+      <span>💻 شغال في تخطيط / تكنولوجيا</span>
+      <input type="checkbox" id="techDiscountToggle" />
+    </label>
+
+    <div class="pricing-grid" id="pricingCardsContainer"></div>
+
+    <div style="font-size:11.5px;color:var(--muted);line-height:1.6;background:var(--surface-2);padding:10px;border-radius:11px;border:1px solid var(--border);">
+      🍀 يوم الحظ: خصم 10% زيادة، مرتين بس في السنة، مرة عيد ميلاد البرنامج ومرة عشوائية
+    </div>
+  </div>
+</div>
+
+<!-- TERMS & PRIVACY MODAL (Item 26) -->
+<div class="modal" id="privacyModal">
+  <div class="modal-card" style="text-align:center;">
+    <h3 style="margin:0 0 10px;">🔒 الشروط والخصوصية</h3>
+    <p style="font-size:14px;line-height:1.7;color:var(--text);margin:0 0 16px;">
+      ArHor مش بيشوف مفتاحك، المفتاح بيتحفظ على جهازك بس
+    </p>
+    <button class="btn" id="closePrivacyModalBtn">فهمت</button>
+  </div>
+</div>
+
+<script>
+  /* ==========================================================================
+     PHASE 1: CORE STATE, MODELS, AUTO-ROUTER, UUID & INDEXEDDB (Items 1-10)
+     ========================================================================== */
+  const DEFAULT_PERSONA = "أنت ArHor (Argon Horusid)، مساعد ذكاء اصطناعي شخصي فائق الذكاء والدقة. أجب باللغة العربية بشكل واضح ومنظم، واستعن بالمصادر المرفقة أو البحث المباشر على الإنترنت عند الحاجة.";
+  const MAX_CHARS = 50000;
+  const DAILY_LIMIT = 20;
+
+  const PROVIDER_MODELS = {
+    gemini: [
+      "gemini-4-hydrogen",
+      "gemini-3.8-flash",
+      "gemini-3.5-flash-lite",
+      "gemini-4-neon",
+      "gemini-4-carbon"
+    ],
+    chatgpt: [
+      "gpt-6-luna",
+      "gpt-6.1-terra",
+      "gpt-6.2-sol",
+      "gpt-6-astra"
+    ]
+  };
+
+  const DEFAULT_PROVIDER_MODEL = {
+    gemini: "gemini-4-hydrogen",
+    chatgpt: "gpt-6-luna"
+  };
+
+  const PLAN_KEY_LIMITS = {
+    standard: 1,
+    plus: 3,
+    pro: 5
+  };
+
+  function getAllValidModelsForProvider(provider) {
+    return ["auto", ...(PROVIDER_MODELS[provider] || PROVIDER_MODELS.gemini)];
+  }
+
+  function getDefaultThinkingLevelForModel(modelName) {
+    return modelName === "gemini-4-carbon" ? "medium" : "high";
+  }
+
+  /* Smart Auto Model Selector */
+  function resolveAutoModel(provider, text, enabledSources, hasImage) {
+    const clean = String(text || "").trim();
+    const isLongOrHeavyFiles =
+      clean.length > 600 ||
+      enabledSources.length >= 2 ||
+      enabledSources.some((s) => s.kind === "pdf" || (s.content && s.content.length > 3000)) ||
+      (hasImage && clean.length > 250);
+
+    if (isLongOrHeavyFiles) {
+      return provider === "chatgpt" ? "gpt-6-astra" : "gemini-4-carbon";
+    }
+
+    const codeOrHardPattern =
+      /(```|function\s|const\s|let\s|var\s|import\s|class\s|def\s|SELECT\s|<\/?[a-z]+>|=>|\{|\}|;|npm\s|python|javascript|typescript|c\+\+|java\b|sql\b|html\b|css\b|كود|برمجة|دالة|خوارزمية|تصحيح|اشرح بالتفصيل|قارن بين|تحليل|استنتج|برهن|معادلة|تكامل|تفاضل|فيزياء|كيمياء|هندسة|دراسة جدوى|لماذا|كيف يعمل|explain|analyze|compare|prove|architecture|algorithm|solve)/i;
+
+    if (codeOrHardPattern.test(clean) || clean.length > 180) {
+      return provider === "chatgpt" ? "gpt-6.2-sol" : "gemini-4-neon";
+    }
+
+    return provider === "chatgpt" ? "gpt-6-luna" : "gemini-4-hydrogen";
+  }
+
+  function generateUUID() {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      return crypto.randomUUID();
+    }
+    return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+      const r = (Math.random() * 16) | 0;
+      return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
+    });
+  }
+
+  function todayDateStr() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+
+  function formatTimeHHMM(ts) {
+    const d = new Date(ts || Date.now());
+    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  }
+
+  let settings = {
+    provider: "gemini",
+    model: "auto",
+    thinkingLevel: "high",
+    apiKeys: { gemini: [], chatgpt: [] },
+    persona: DEFAULT_PERSONA,
+    theme: "dark",
+    webSearch: true,
+    notebookOnly: false,
+    plan: "pro",
+    focusMode: false,
+    onboardingDone: false,
+    usageDate: todayDateStr(),
+    usageCount: 0
+  };
+
+  let chats = [];
+  let currentChatId = null;
+  let sources = [];
+  let pendingImage = null;
+  let isBusy = false;
+  let currentAbortController = null;
+  let db = null;
+  let useFallbackStorage = false;
+  let editingMessageId = null;
+  let lastActiveResolvedModel = DEFAULT_PROVIDER_MODEL.gemini;
+
+  const $ = (id) => document.getElementById(id);
+
+  function showToast(msg, duration = 3000) {
+    if (settings.focusMode) return;
+    const bar = $("toastBar");
+    bar.textContent = msg;
+    bar.classList.add("show");
+    clearTimeout(bar._timer);
+    bar._timer = setTimeout(() => bar.classList.remove("show"), duration);
+  }
+
+  function notifyIfPaidModelOnFreePlan() {
+    return false;
+  }
+
+  /* Item 4: IndexedDB with stores: sources, chats, settings + one-time migration + localStorage fallback */
+  function initDB() {
+    return new Promise((resolve) => {
+      if (!("indexedDB" in window)) {
+        useFallbackStorage = true;
+        resolve(false);
+        return;
+      }
+      try {
+        const req = indexedDB.open("ArHorNotebookDB", 2);
+        req.onupgradeneeded = (e) => {
+          const d = e.target.result;
+          if (!d.objectStoreNames.contains("sources")) {
+            d.createObjectStore("sources", { keyPath: "id" });
+          }
+          if (!d.objectStoreNames.contains("chats")) {
+            d.createObjectStore("chats", { keyPath: "id" });
+          }
+          if (!d.objectStoreNames.contains("settings")) {
+            d.createObjectStore("settings", { keyPath: "id" });
+          }
+        };
+        req.onsuccess = (e) => {
+          db = e.target.result;
+          resolve(true);
+        };
+        req.onerror = () => {
+          useFallbackStorage = true;
+          resolve(false);
+        };
+      } catch (_) {
+        useFallbackStorage = true;
+        resolve(false);
+      }
+    });
+  }
+
+  function idbGetAll(storeName) {
+    return new Promise((resolve) => {
+      if (useFallbackStorage || !db) {
+        resolve(JSON.parse(localStorage.getItem(`arhor_fb_${storeName}`) || "[]"));
+        return;
+      }
+      try {
+        const req = db.transaction(storeName, "readonly").objectStore(storeName).getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => resolve([]);
+      } catch (_) {
+        resolve([]);
+      }
+    });
+  }
+
+  function idbPut(storeName, value) {
+    return new Promise((resolve) => {
+      if (useFallbackStorage || !db) {
+        const list = JSON.parse(localStorage.getItem(`arhor_fb_${storeName}`) || "[]");
+        const idx = list.findIndex((x) => x.id === value.id);
+        if (idx >= 0) list[idx] = value;
+        else list.push(value);
+        localStorage.setItem(`arhor_fb_${storeName}`, JSON.stringify(list));
+        resolve();
+        return;
+      }
+      try {
+        const tx = db.transaction(storeName, "readwrite");
+        tx.objectStore(storeName).put(value);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      } catch (_) {
+        resolve();
+      }
+    });
+  }
+
+  function idbDelete(storeName, id) {
+    return new Promise((resolve) => {
+      if (useFallbackStorage || !db) {
+        const list = JSON.parse(localStorage.getItem(`arhor_fb_${storeName}`) || "[]").filter((x) => x.id !== id);
+        localStorage.setItem(`arhor_fb_${storeName}`, JSON.stringify(list));
+        resolve();
+        return;
+      }
+      try {
+        const tx = db.transaction(storeName, "readwrite");
+        tx.objectStore(storeName).delete(id);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      } catch (_) {
+        resolve();
+      }
+    });
+  }
+
+  async function saveSettingsToDB() {
+    await idbPut("settings", { id: "app_settings", ...settings, currentChatId });
+  }
+
+  async function saveChatToDB(chatObj) {
+    await idbPut("chats", chatObj);
+  }
+
+  async function deleteChatFromDB(chatId) {
+    await idbDelete("chats", chatId);
+  }
+
+  function normalizeStoredModel(provider, storedModel) {
+    const valid = getAllValidModelsForProvider(provider);
+    if (valid.includes(storedModel)) return storedModel;
+    return "auto";
+  }
+
+  async function migrateFromLocalStorageIfNeeded() {
+    const alreadyMigrated = localStorage.getItem("arhor_migrated") === "true";
+    const legacyChatsRaw = localStorage.getItem("arhor_chats");
+    const legacySettingsRaw = localStorage.getItem("arhor_settings");
+    const legacyCurrentChat = localStorage.getItem("arhor_current_chat");
+
+    if (!alreadyMigrated) {
+      if (legacySettingsRaw) {
+        try {
+          const parsed = JSON.parse(legacySettingsRaw);
+          if (parsed && typeof parsed === "object") {
+            const migratedGeminiKeys = Array.isArray(parsed.apiKeys?.gemini)
+              ? parsed.apiKeys.gemini
+              : parsed.apiKey
+              ? [parsed.apiKey]
+              : [];
+            const prov = parsed.provider === "chatgpt" ? "chatgpt" : "gemini";
+            settings = {
+              ...settings,
+              ...parsed,
+              provider: prov,
+              model: normalizeStoredModel(prov, parsed.model),
+              apiKeys: {
+                gemini: migratedGeminiKeys,
+                chatgpt: Array.isArray(parsed.apiKeys?.chatgpt) ? parsed.apiKeys.chatgpt : []
+              }
+            };
+            delete settings.apiKey;
+          }
+        } catch (_) {}
+      }
+
+      if (legacyChatsRaw) {
+        try {
+          const parsedChats = JSON.parse(legacyChatsRaw);
+          if (Array.isArray(parsedChats)) {
+            for (const c of parsedChats) {
+              const normalizedChat = {
+                id: c.id || generateUUID(),
+                title: c.title || "محادثة جديدة",
+                pinned: Boolean(c.pinned),
+                updatedAt: c.updatedAt || Date.now(),
+                historySummary: c.historySummary || "",
+                summarizedCount: c.summarizedCount || 0,
+                messages: (c.messages || []).map((m) => ({
+                  id: m.id || generateUUID(),
+                  role: m.role,
+                  text: m.text || "",
+                  image: m.image || null,
+                  webSources: m.webSources || [],
+                  timestamp: m.timestamp || Date.now()
+                }))
+              };
+              await saveChatToDB(normalizedChat);
+            }
+          }
+        } catch (_) {}
+      }
+
+      if (legacyCurrentChat) {
+        currentChatId = legacyCurrentChat;
+      }
+
+      await saveSettingsToDB();
+      localStorage.removeItem("arhor_chats");
+      localStorage.removeItem("arhor_settings");
+      localStorage.removeItem("arhor_current_chat");
+      localStorage.setItem("arhor_migrated", "true");
+    }
+  }
+
+  async function loadAllAppData() {
+    await migrateFromLocalStorageIfNeeded();
+
+    const storedSettingsList = await idbGetAll("settings");
+    const storedAppSettings = storedSettingsList.find((x) => x.id === "app_settings");
+    if (storedAppSettings) {
+      const { id, currentChatId: savedCid, ...rest } = storedAppSettings;
+      const prov = rest.provider === "chatgpt" ? "chatgpt" : "gemini";
+      settings = {
+        ...settings,
+        ...rest,
+        provider: prov,
+        model: normalizeStoredModel(prov, rest.model),
+        plan: "pro" === "pro" ? "pro" : (rest.plan || "standard"),
+        apiKeys: {
+          gemini: Array.isArray(rest.apiKeys?.gemini) ? rest.apiKeys.gemini : [],
+          chatgpt: Array.isArray(rest.apiKeys?.chatgpt) ? rest.apiKeys.chatgpt : []
+        }
+      };
+      if (savedCid) currentChatId = savedCid;
+    }
+
+    lastActiveResolvedModel =
+      settings.model === "auto"
+        ? DEFAULT_PROVIDER_MODEL[settings.provider]
+        : settings.model;
+
+    const today = todayDateStr();
+    if (settings.usageDate !== today) {
+      settings.usageDate = today;
+      settings.usageCount = 0;
+      await saveSettingsToDB();
+    }
+
+    chats = await idbGetAll("chats");
+    sources = await idbGetAll("sources");
+    sortChats();
+  }
+
+  function sortChats() {
+    chats.sort((a, b) => {
+      if (Boolean(b.pinned) !== Boolean(a.pinned)) return b.pinned ? 1 : -1;
+      return (b.updatedAt || 0) - (a.updatedAt || 0);
+    });
+  }
+
+  function getCurrentChat() {
+    let c = chats.find((x) => x.id === currentChatId);
+    if (!c) {
+      c = {
+        id: generateUUID(),
+        title: "محادثة جديدة",
+        pinned: false,
+        updatedAt: Date.now(),
+        historySummary: "",
+        summarizedCount: 0,
+        messages: []
+      };
+      chats.unshift(c);
+      currentChatId = c.id;
+      saveChatToDB(c);
+      saveSettingsToDB();
+    }
+    return c;
+  }
+
+  /* Item 1: Safe HTML Escaping & URL Validation (Zero inline onclick with data) */
+  function escapeHtml(str) {
+    return String(str || "").replace(/[&<>"']/g, (m) => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;"
+    }[m]));
+  }
+
+  function sanitizeUrl(rawUrl) {
+    try {
+      const u = new URL(rawUrl);
+      if (u.protocol === "http:" || u.protocol === "https:") return u.href;
+    } catch (_) {}
+    return "#";
+  }
+
+  /* Item 37: Markdown Formatting with Standalone Copyable Code Blocks */
+  function formatMarkdown(text) {
+    const codeBlocks = [];
+    let raw = String(text || "");
+
+    raw = raw.replace(/```([a-zA-Z0-9_-]*)\n?([\s\S]*?)```/g, (_, lang, code) => {
+      const idx = codeBlocks.length;
+      const cleanCode = code.replace(/\n$/, "");
+      codeBlocks.push({ lang: lang || "code", code: cleanCode });
+      return `@@CODEBLOCK_${idx}@@`;
+    });
+
+    let html = escapeHtml(raw);
+    html = html.replace(/`([^`]+)`/g, "<code>$1</code>");
+    html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    html = html.replace(/(https?:\/\/[^\s<]+)/g, (url) => {
+      const safe = escapeHtml(sanitizeUrl(url));
+      return `<a href="${safe}" target="_blank" rel="noopener noreferrer">${escapeHtml(url)}</a>`;
+    });
+    html = html.replace(/\n/g, "<br>");
+
+    html = html.replace(/@@CODEBLOCK_(\d+)@@/g, (_, idxStr) => {
+      const block = codeBlocks[Number(idxStr)];
+      if (!block) return "";
+      return `
+        <div class="code-block-wrap">
+          <div class="code-block-head">
+            <span>${escapeHtml(block.lang)}</span>
+            <button type="button" class="copy-code-btn" data-action="copy-code">📋 نسخ الكود</button>
+          </div>
+          <pre><code>${escapeHtml(block.code)}</code></pre>
+        </div>
+      `;
+    });
+
+    return html;
+  }
+
+  /* ==========================================================================
+     PHASE 2: UI RENDERING, DOCUMENTFRAGMENT, TTS HIGHLIGHT & STATS
+     ========================================================================== */
+  function applyTheme() {
+    const isLight = settings.theme === "light";
+    document.body.classList.toggle("light", isLight);
+    $("themeBtn").textContent = isLight ? "🌙" : "☀️";
+    const meta = $("themeColorMeta");
+    if (meta) meta.setAttribute("content", isLight ? "#f6f4fb" : "#0d0b14");
+  }
+
+  function applyFocusMode() {
+    document.body.classList.toggle("focus-mode", Boolean(settings.focusMode));
+    $("focusModeBtn").classList.toggle("active-toggle", Boolean(settings.focusMode));
+    if (settings.focusMode && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+  }
+
+  function updateModeButtons() {
+    $("webToggle").classList.toggle("active", settings.webSearch);
+    $("webToggle").textContent = settings.webSearch ? "🌐 بحث الإنترنت: مفعل" : "🌐 بحث الإنترنت: متوقف";
+    $("notebookOnlyToggle").classList.toggle("active", settings.notebookOnly);
+    $("notebookOnlyToggle").textContent = settings.notebookOnly ? "📚 مصادري فقط: مفعل" : "📚 مصادري فقط: متوقف";
+  }
+
+  function updateFooterModelDisplay(selectedMode, resolvedModelName) {
+    lastActiveResolvedModel = resolvedModelName;
+    if (selectedMode === "auto") {
+      $("activeProviderHint").textContent = `Auto • شغال دلوقتي: ${resolvedModelName}`;
+    } else {
+      const label = settings.provider === "chatgpt" ? "ChatGPT" : "Gemini";
+      $("activeProviderHint").textContent = `${label} • شغال دلوقتي: ${resolvedModelName}`;
+    }
+  }
+
+  function updateUsageAndStatsUI() {
+    $("dailyUsageLabel").textContent = "باقي لك ∞ رسالة";
+    $("drawerStatsLabel").textContent = `عدد محادثاتك: ${chats.length}، عدد مصادرك: ${sources.length}، عدد رسايلك النهاردة: ${settings.usageCount || 0}`;
+    const resolved =
+      settings.model === "auto"
+        ? (lastActiveResolvedModel && getAllValidModelsForProvider(settings.provider).includes(lastActiveResolvedModel) && lastActiveResolvedModel !== "auto"
+            ? lastActiveResolvedModel
+            : DEFAULT_PROVIDER_MODEL[settings.provider])
+        : settings.model;
+    updateFooterModelDisplay(settings.model, resolved);
+  }
+
+  /* Item 24: Lucky Day Banner */
+  function isLuckyDayActive() {
+    const stored = localStorage.getItem("luckyDay");
+    const today = todayDateStr();
+    const isBirthday = today.endsWith("-12-10");
+    return stored === "true" || stored === today || isBirthday;
+  }
+
+  function updateLuckyDayUI() {
+    const active = isLuckyDayActive();
+    $("luckyBanner").classList.toggle("show", active);
+    $("modalLuckyBanner").classList.toggle("show", active);
+  }
+
+  /* Item 2 & 18: Sources List with DocumentFragment & Active Badge Tooltip */
+  function renderSources() {
+    const enabledSources = sources.filter((s) => s.enabled);
+    const badge = $("sourceBadge");
+    badge.textContent = enabledSources.length;
+    badge.classList.toggle("show", enabledSources.length > 0);
+
+    const namesText = enabledSources.length
+      ? `المصادر المفعلة: ${enabledSources.map((s) => s.name).join("، ")}`
+      : "لا توجد مصادر مفعلة حالياً";
+    $("notebookBtn").setAttribute("title", namesText);
+    badge.setAttribute("title", namesText);
+
+    const list = $("sourceList");
+    list.textContent = "";
+    if (!sources.length) {
+      const empty = document.createElement("div");
+      empty.style.cssText = "font-size:12.5px;color:var(--muted);text-align:center;padding:16px;";
+      empty.textContent = "لا توجد مصادر بعد.";
+      list.appendChild(empty);
+      updateUsageAndStatsUI();
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    sources.forEach((src) => {
+      const icon = src.kind === "pdf" ? "📕" : src.kind === "image" ? "🖼️" : "📄";
+      const row = document.createElement("div");
+      row.className = "item-row" + (src.enabled ? " active" : "");
+      row.dataset.id = src.id;
+
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = Boolean(src.enabled);
+      cb.addEventListener("change", async () => {
+        src.enabled = cb.checked;
+        await idbPut("sources", src);
+        row.classList.toggle("active", src.enabled);
+        const activeNow = sources.filter((s) => s.enabled);
+        badge.textContent = activeNow.length;
+        badge.classList.toggle("show", activeNow.length > 0);
+        const tip = activeNow.length
+          ? `المصادر المفعلة: ${activeNow.map((s) => s.name).join("، ")}`
+          : "لا توجد مصادر مفعلة حالياً";
+        $("notebookBtn").setAttribute("title", tip);
+        badge.setAttribute("title", tip);
+      });
+
+      const titleDiv = document.createElement("div");
+      titleDiv.className = "item-title";
+      titleDiv.textContent = `${icon} ${src.name}`;
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "tiny-btn";
+      delBtn.style.color = "var(--danger)";
+      delBtn.textContent = "🗑️";
+      delBtn.addEventListener("click", async () => {
+        await idbDelete("sources", src.id);
+        sources = sources.filter((x) => x.id !== src.id);
+        renderSources();
+      });
+
+      row.append(cb, titleDiv, delBtn);
+      frag.appendChild(row);
+    });
+
+    list.appendChild(frag);
+    updateUsageAndStatsUI();
+  }
+
+  /* Items 2, 20, 33, 35, 36: Chat List with Search, Pin, Rename, Empty State & DocumentFragment */
+  function renderChatList() {
+    sortChats();
+    const query = ($("chatSearchInput").value || "").trim().toLowerCase();
+    const list = $("chatList");
+    list.textContent = "";
+
+    if (!chats.length) {
+      const emptyBox = document.createElement("div");
+      emptyBox.style.cssText = "text-align:center;padding:20px 10px;display:flex;flex-direction:column;gap:10px;";
+      const p = document.createElement("div");
+      p.style.cssText = "font-size:13px;color:var(--muted);";
+      p.textContent = "مفيش محادثات، ابدأ واحدة جديدة ✨";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn";
+      btn.textContent = "محادثة جديدة";
+      btn.addEventListener("click", createNewChat);
+      emptyBox.append(p, btn);
+      list.appendChild(emptyBox);
+      updateUsageAndStatsUI();
+      return;
+    }
+
+    const filtered = query
+      ? chats.filter(
+          (c) =>
+            (c.title || "").toLowerCase().includes(query) ||
+            (c.messages || []).some((m) => (m.text || "").toLowerCase().includes(query))
+        )
+      : chats;
+
+    if (!filtered.length) {
+      const noRes = document.createElement("div");
+      noRes.style.cssText = "text-align:center;padding:16px;font-size:13px;color:var(--muted);";
+      noRes.textContent = "مفيش نتيجة";
+      list.appendChild(noRes);
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    filtered.forEach((c) => {
+      const row = document.createElement("div");
+      row.className = "item-row" + (c.id === currentChatId ? " active" : "") + (c.pinned ? " pinned" : "");
+      row.dataset.id = c.id;
+
+      const titleDiv = document.createElement("div");
+      titleDiv.className = "item-title";
+      titleDiv.textContent = `${c.pinned ? "📌 " : ""}${c.title}`;
+      titleDiv.addEventListener("click", () => {
+        currentChatId = c.id;
+        saveSettingsToDB();
+        renderMessages();
+        renderChatList();
+        closeAll();
+      });
+
+      const actions = document.createElement("div");
+      actions.className = "row-actions";
+
+      const pinBtn = document.createElement("button");
+      pinBtn.type = "button";
+      pinBtn.className = "tiny-btn";
+      pinBtn.title = c.pinned ? "إلغاء التثبيت" : "تثبيت المحادثة";
+      pinBtn.textContent = "📌";
+      pinBtn.style.opacity = c.pinned ? "1" : "0.55";
+      pinBtn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        c.pinned = !c.pinned;
+        await saveChatToDB(c);
+        renderChatList();
+      });
+
+      const renameBtn = document.createElement("button");
+      renameBtn.type = "button";
+      renameBtn.className = "tiny-btn";
+      renameBtn.title = "إعادة تسمية";
+      renameBtn.textContent = "✏️";
+      renameBtn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        const nextTitle = prompt("اكتب الاسم الجديد للمحادثة:", c.title);
+        if (nextTitle && nextTitle.trim()) {
+          c.title = nextTitle.trim();
+          await saveChatToDB(c);
+          renderChatList();
+        }
+      });
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "tiny-btn";
+      delBtn.style.color = "var(--danger)";
+      delBtn.title = "حذف المحادثة";
+      delBtn.textContent = "🗑️";
+      delBtn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        chats = chats.filter((x) => x.id !== c.id);
+        await deleteChatFromDB(c.id);
+        if (currentChatId === c.id) {
+          currentChatId = chats[0]?.id || null;
+          await saveSettingsToDB();
+        }
+        renderMessages();
+        renderChatList();
+      });
+
+      actions.append(pinBtn, renameBtn, delBtn);
+      row.append(titleDiv, actions);
+      frag.appendChild(row);
+    });
+
+    list.appendChild(frag);
+    updateUsageAndStatsUI();
+  }
+
+  /* Item 7: TTS Play/Stop Toggle with Sentence-Level Highlight */
+  let activeSpeechMsgId = null;
+
+  function stopActiveSpeech() {
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    if (activeSpeechMsgId) {
+      const prevEl = document.querySelector(`.msg[data-id="${activeSpeechMsgId}"]`);
+      if (prevEl) {
+        const btn = prevEl.querySelector('[data-action="tts"]');
+        if (btn) btn.textContent = "🔊 استماع";
+        const bodyEl = prevEl.querySelector(".bubble-text");
+        const msgObj = getCurrentChat().messages.find((m) => m.id === activeSpeechMsgId);
+        if (bodyEl && msgObj) bodyEl.innerHTML = formatMarkdown(msgObj.text);
+      }
+      activeSpeechMsgId = null;
+    }
+  }
+
+  function toggleSpeakMessage(msgObj, msgEl) {
+    if (settings.focusMode) return;
+    if (!("speechSynthesis" in window)) {
+      showToast("القراءة الصوتية غير مدعومة على هذا الجهاز");
+      return;
+    }
+
+    if (activeSpeechMsgId === msgObj.id) {
+      stopActiveSpeech();
+      return;
+    }
+
+    stopActiveSpeech();
+    activeSpeechMsgId = msgObj.id;
+    const ttsBtn = msgEl.querySelector('[data-action="tts"]');
+    const bodyEl = msgEl.querySelector(".bubble-text");
+    if (ttsBtn) ttsBtn.textContent = "⏹️ وقف";
+
+    const cleanText = String(msgObj.text || "").replace(/```[\s\S]*?```/g, " كود برمجي ").replace(/[*#`]/g, "");
+    const sentences = cleanText.split(/(?<=[.!?؟\n])\s+/).filter((s) => s.trim().length > 0);
+    if (!sentences.length) {
+      stopActiveSpeech();
+      return;
+    }
+
+    let idx = 0;
+    function speakNextSentence() {
+      if (activeSpeechMsgId !== msgObj.id || idx >= sentences.length) {
+        stopActiveSpeech();
+        return;
+      }
+      const sentence = sentences[idx];
+      if (bodyEl) {
+        bodyEl.innerHTML = sentences
+          .map((s, i) =>
+            i === idx
+              ? `<span class="speaking-sentence">${escapeHtml(s)}</span>`
+              : escapeHtml(s)
+          )
+          .join(" ");
+      }
+      const utter = new SpeechSynthesisUtterance(sentence);
+      utter.lang = "ar-EG";
+      utter.onend = () => {
+        idx += 1;
+        speakNextSentence();
+      };
+      utter.onerror = () => {
+        stopActiveSpeech();
+      };
+      window.speechSynthesis.speak(utter);
+    }
+
+    speakNextSentence();
+  }
+
+  /* Build a single Message DOM Node (Used by DocumentFragment & Partial Updates) */
+  function createMessageNode(m) {
+    const el = document.createElement("div");
+    el.className = "msg " + (m.role === "user" ? "user" : "ai");
+    el.dataset.id = m.id;
+
+    const bubble = document.createElement("div");
+    bubble.className = "bubble";
+
+    if (m.image?.dataUrl) {
+      const img = document.createElement("img");
+      img.className = "preview";
+      img.src = m.image.dataUrl;
+      img.alt = "attached";
+      bubble.appendChild(img);
+    } else if (typeof m.image === "string" && m.image) {
+      const img = document.createElement("img");
+      img.className = "preview";
+      img.src = m.image;
+      img.alt = "attached";
+      bubble.appendChild(img);
+    }
+
+    const textContainer = document.createElement("div");
+    textContainer.className = "bubble-text";
+    textContainer.innerHTML = formatMarkdown(m.text);
+    bubble.appendChild(textContainer);
+
+    if (m.webSources && m.webSources.length) {
+      const srcBox = document.createElement("div");
+      srcBox.className = "sources-box";
+      m.webSources.forEach((s) => {
+        const a = document.createElement("a");
+        a.className = "source-link";
+        a.href = sanitizeUrl(s.uri);
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.textContent = `🌐 ${s.title || s.uri}`;
+        srcBox.appendChild(a);
+      });
+      bubble.appendChild(srcBox);
+    }
+
+    const meta = document.createElement("div");
+    meta.className = "msg-meta";
+
+    const timeSpan = document.createElement("span");
+    timeSpan.className = "msg-time";
+    timeSpan.textContent = formatTimeHHMM(m.timestamp);
+    meta.appendChild(timeSpan);
+
+    if (m.role === "user") {
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "tiny-btn";
+      editBtn.textContent = "✏️ تعديل";
+      editBtn.addEventListener("click", () => startEditUserMessage(m.id));
+      meta.appendChild(editBtn);
+    } else {
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.className = "tiny-btn";
+      copyBtn.textContent = "📋 نسخ";
+      copyBtn.addEventListener("click", () => {
+        navigator.clipboard?.writeText(m.text);
+        showToast("تم نسخ الرد");
+      });
+
+      const ttsBtn = document.createElement("button");
+      ttsBtn.type = "button";
+      ttsBtn.className = "tiny-btn";
+      ttsBtn.dataset.action = "tts";
+      ttsBtn.textContent = "🔊 استماع";
+      ttsBtn.addEventListener("click", () => toggleSpeakMessage(m, el));
+
+      const pdfBtn = document.createElement("button");
+      pdfBtn.type = "button";
+      pdfBtn.className = "tiny-btn";
+      pdfBtn.textContent = "📄";
+      pdfBtn.title = "تصدير هذه الإجابة PDF";
+      pdfBtn.addEventListener("click", () => exportSingleTurnPDF(m.id));
+
+      meta.append(copyBtn, ttsBtn, pdfBtn);
+    }
+
+    el.append(bubble, meta);
+    return el;
+  }
+
+  function renderWelcomeView(container) {
+    const hasKey = hasAnyApiKey();
+    const wrap = document.createElement("div");
+    wrap.className = "welcome";
+
+    const logoBox = document.createElement("div");
+    logoBox.className = "welcome-logo";
+    const img = document.createElement("img");
+    img.src = "logo.jpg";
+    img.alt = "ArHor";
+    const fb = document.createElement("div");
+    fb.className = "logo-fallback";
+    fb.style.fontSize = "24px";
+    fb.textContent = "ArHor";
+    img.addEventListener("error", () => {
+      img.style.display = "none";
+      fb.style.display = "grid";
+    });
+    logoBox.append(img, fb);
+
+    const h2 = document.createElement("h2");
+    h2.textContent = "أهلاً بك في ArHor";
+
+    const tag = document.createElement("div");
+    tag.className = "tagline";
+    tag.textContent = "ARGON HORUSID";
+
+    const p = document.createElement("p");
+    p.textContent = "مساعدك الذكي المتصل بالإنترنت ودفتر مصادرك الشخصي.";
+    if (!hasKey) {
+      const br = document.createElement("br");
+      const strong = document.createElement("strong");
+      strong.style.color = "var(--gold)";
+      strong.textContent = "اضغط على ⚙️ لإضافة مفتاح API أولاً.";
+      p.append(br, strong);
+    }
+
+    const grid = document.createElement("div");
+    grid.className = "quick-grid";
+
+    const cards = [
+      { label: "🌐 أخبار التكنولوجيا", prompt: "ما أهم أخبار التكنولوجيا اليوم؟" },
+      { label: "📅 خطة مذاكرة", prompt: "ساعدني في عمل خطة مذاكرة منظمة" },
+      { label: "📚 تلخيص مصادري", prompt: "لخّص أهم النقاط في مصادري المفعلة" },
+      { label: "💡 فكرة مشروع ذكي", prompt: "اقترح عليّ 3 أفكار مشاريع ذكاء اصطناعي مبتكرة" }
+    ];
+
+    cards.forEach((c) => {
+      const card = document.createElement("div");
+      card.className = "quick-card";
+      card.textContent = c.label;
+      card.addEventListener("click", () => {
+        $("promptInput").value = c.prompt;
+        updateComposerState();
+        $("promptInput").focus();
+      });
+      grid.appendChild(card);
+    });
+
+    wrap.append(logoBox, h2, tag, p, grid);
+    container.appendChild(wrap);
+  }
+
+  function renderMessages() {
+    const chat = getCurrentChat();
+    const container = $("chat");
+    container.textContent = "";
+
+    if (!chat.messages.length) {
+      renderWelcomeView(container);
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    chat.messages.forEach((m) => {
+      frag.appendChild(createMessageNode(m));
+    });
+    container.appendChild(frag);
+    container.scrollTop = container.scrollHeight;
+  }
+
+  /* ==========================================================================
+     PHASE 3: MULTI-PROVIDER STREAMING, 404 FALLBACK & AUTO-SUMMARY
+     ========================================================================== */
+  function hasAnyApiKey() {
+    return (settings.apiKeys.gemini?.length || 0) > 0 || (settings.apiKeys.chatgpt?.length || 0) > 0;
+  }
+
+  function getKeysForProvider(provider) {
+    return Array.isArray(settings.apiKeys?.[provider]) ? settings.apiKeys[provider] : [];
+  }
+
+  /* Item 5: Auto-summary when chat has > 12 messages */
+  async function ensureHistorySummary(chat, provider, activeKey, summaryModel) {
+    if (chat.messages.length <= 12) return chat.historySummary || "";
+    const olderCount = chat.messages.length - 12;
+    if (chat.summarizedCount >= olderCount && chat.historySummary) {
+      return chat.historySummary;
+    }
+
+    const olderMessages = chat.messages.slice(0, olderCount);
+    const localCondensed = olderMessages
+      .map((m) => `${m.role === "user" ? "المستخدم" : "ArHor"}: ${(m.text || "").slice(0, 140)}`)
+      .join(" | ")
+      .slice(0, 1200);
+
+    let summaryText = localCondensed;
+    try {
+      const prompt = `لخّص بداية هذه المحادثة في 3 جمل قصيرة ومفيدة بالعربية للحفاظ على السياق:\n${localCondensed}`;
+      if (provider === "gemini") {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(summaryModel)}:generateContent?key=${encodeURIComponent(activeKey)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ role: "user", parts: [{ text: prompt }] }],
+              generationConfig: {
+                thinking_config: {
+                  thinking_level: getDefaultThinkingLevelForModel(summaryModel)
+                }
+              }
+            })
+          }
+        );
+        if (res.ok) {
+          const data = await res.json();
+          const t = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("").trim();
+          if (t) summaryText = t;
+        }
+      } else {
+        const res = await fetch("https://api.openai.com/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${activeKey}`
+          },
+          body: JSON.stringify({
+            model: summaryModel,
+            messages: [{ role: "user", content: prompt }]
+          })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const t = data?.choices?.[0]?.message?.content?.trim();
+          if (t) summaryText = t;
+        }
+      }
+    } catch (_) {}
+
+    chat.historySummary = summaryText;
+    chat.summarizedCount = olderCount;
+    await saveChatToDB(chat);
+    showToast("تم تلخيص بداية المحادثة");
+    return summaryText;
+  }
+
+  /* Item 38: Edit user message, clear subsequent replies, and resend */
+  function startEditUserMessage(msgId) {
+    const chat = getCurrentChat();
+    const idx = chat.messages.findIndex((m) => m.id === msgId);
+    if (idx < 0) return;
+    const msg = chat.messages[idx];
+    editingMessageId = msg.id;
+    $("promptInput").value = msg.text || "";
+    if (msg.image && typeof msg.image === "object") {
+      pendingImage = msg.image;
+      $("pendingImgThumb").src = msg.image.dataUrl;
+      $("pendingImgBar").classList.add("show");
+    }
+    updateComposerState();
+    $("promptInput").focus();
+    showToast("عدّل رسالتك واضغط إرسال");
+  }
+
+  function setBusyState(busy) {
+    isBusy = busy;
+    const btn = $("sendBtn");
+    if (busy) {
+      btn.classList.add("is-streaming");
+      btn.textContent = "⏹️";
+      btn.title = "إيقاف التوليد";
+      btn.disabled = false;
+    } else {
+      btn.classList.remove("is-streaming");
+      updateComposerState();
+    }
+  }
+
+  /* SSE Streaming + 404 Model Fallback + Multi-key Failover */
+  async function streamWithFailover({
+    provider,
+    initialModel,
+    isAutoSelection,
+    sysText,
+    enabledSources,
+    recentMessages,
+    aiBubbleTextEl,
+    aiMsgObj,
+    abortSignal
+  }) {
+    const keys = getKeysForProvider(provider);
+    if (!keys.length) {
+      throw new Error(`لا يوجد مفتاح API مضاف لمزود ${provider === "chatgpt" ? "ChatGPT" : "Gemini"}.`);
+    }
+
+    const fallbackModel = DEFAULT_PROVIDER_MODEL[provider];
+    let effectiveModel = initialModel;
+    let modelFallbackUsed = false;
+    let lastError = null;
+    let kIdx = 0;
+
+    while (kIdx < keys.length) {
+      const apiKey = keys[kIdx];
+      let receivedAnyChunk = false;
+
+      try {
+        if (provider === "gemini") {
+          const contents = [];
+          if (enabledSources.length) {
+            const nbParts = [{ text: "=== مصادر دفتر المستخدم ===" }];
+            enabledSources.forEach((s, i) => {
+              if (s.kind === "text") {
+                nbParts.push({ text: `\n[مصدر ${i + 1}: ${s.name}]\n${(s.content || "").slice(0, 40000)}` });
+              } else if (s.base64) {
+                nbParts.push({ text: `\n[ملف ${i + 1}: ${s.name}]` });
+                nbParts.push({ inline_data: { mime_type: s.mimeType, data: s.base64 } });
+              }
+            });
+            contents.push({ role: "user", parts: nbParts }, { role: "model", parts: [{ text: "تم فهم مصادرك." }] });
+          }
+
+          recentMessages.forEach((m) => {
+            const parts = [{ text: m.text || "" }];
+            if (m.image?.base64 && m.image?.mimeType) {
+              parts.push({ inline_data: { mime_type: m.image.mimeType, data: m.image.base64 } });
+            }
+            contents.push({ role: m.role === "user" ? "user" : "model", parts });
+          });
+
+          const resolvedThinkingLevel =
+            settings.model === effectiveModel && settings.thinkingLevel
+              ? settings.thinkingLevel
+              : getDefaultThinkingLevelForModel(effectiveModel);
+
+          /* Gemini Payload: ONLY thinking_level inside generationConfig */
+          const payload = {
+            system_instruction: { parts: [{ text: sysText }] },
+            contents,
+            generationConfig: {
+              thinking_config: {
+                thinking_level: resolvedThinkingLevel
+              }
+            }
+          };
+          if (settings.webSearch && !settings.notebookOnly) {
+            payload.tools = [{ google_search: {} }];
+          }
+
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(effectiveModel)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`;
+          const res = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+            signal: abortSignal
+          });
+
+          if (!res.ok) {
+            let errMsg = `HTTP ${res.status}`;
+            try {
+              const errJson = await res.json();
+              errMsg = errJson?.error?.message || errMsg;
+            } catch (_) {}
+            const httpErr = new Error(errMsg);
+            httpErr.status = res.status;
+            throw httpErr;
+          }
+
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder("utf-8");
+          let buffer = "";
+          const webMap = new Map();
+
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split("\n");
+            buffer = lines.pop() || "";
+
+            for (const line of lines) {
+              const trimmed = line.trim();
+              if (!trimmed.startsWith("data:")) continue;
+              const jsonStr = trimmed.slice(5).trim();
+              if (!jsonStr || jsonStr === "[DONE]") continue;
+              try {
+                const parsed = JSON.parse(jsonStr);
+                const cand = parsed?.candidates?.[0];
+                const chunkText = (cand?.content?.parts || []).map((p) => p.text || "").join("");
+                if (chunkText) {
+                  receivedAnyChunk = true;
+                  aiMsgObj.text += chunkText;
+                  aiBubbleTextEl.innerHTML = formatMarkdown(aiMsgObj.text);
+                  $("chat").scrollTop = $("chat").scrollHeight;
+                }
+                const chunks = cand?.groundingMetadata?.groundingChunks || [];
+                chunks.forEach((c) => {
+                  if (c.web?.uri) webMap.set(c.web.uri, { title: c.web.title, uri: c.web.uri });
+                });
+              } catch (_) {}
+            }
+          }
+
+          aiMsgObj.webSources = Array.from(webMap.values());
+          return;
+        } else {
+          /* ChatGPT (OpenAI) SSE Streaming */
+          const oaiMessages = [{ role: "system", content: sysText }];
+          if (enabledSources.length) {
+            const textSources = enabledSources
+              .map((s, i) =>
+                s.kind === "text"
+                  ? `[مصدر ${i + 1}: ${s.name}]\n${(s.content || "").slice(0, 30000)}`
+                  : `[ملف مرفق ${i + 1}: ${s.name}]`
+              )
+              .join("\n\n");
+            oaiMessages.push({ role: "user", content: `=== مصادر دفتر المستخدم ===\n${textSources}` });
+          }
+
+          recentMessages.forEach((m) => {
+            if (m.role === "user" && m.image?.dataUrl) {
+              oaiMessages.push({
+                role: "user",
+                content: [
+                  { type: "text", text: m.text || "حلّل هذه الصورة" },
+                  { type: "image_url", image_url: { url: m.image.dataUrl } }
+                ]
+              });
+            } else {
+              oaiMessages.push({
+                role: m.role === "user" ? "user" : "assistant",
+                content: m.text || ""
+              });
+            }
+          });
+
+          const res = await fetch("https://api.openai.com/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${apiKey}`
+            },
+            body: JSON.stringify({
+              model: effectiveModel,
+              messages: oaiMessages,
+              stream: true
+            }),
+            signal: abortSignal
+          });
+
+          if (!res.ok) {
+            let errMsg = `HTTP ${res.status}`;
+            try {
+              const errJson = await res.json();
+              errMsg = errJson?.error?.message || errMsg;
+            } catch (_) {}
+            const httpErr = new Error(errMsg);
+            httpErr.status = res.status;
+            throw httpErr;
+          }
+
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder("utf-8");
+          let buffer = "";
+
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split("\n");
+            buffer = lines.pop() || "";
+
+            for (const line of lines) {
+              const trimmed = line.trim();
+              if (!trimmed.startsWith("data:")) continue;
+              const jsonStr = trimmed.slice(5).trim();
+              if (!jsonStr || jsonStr === "[DONE]") continue;
+              try {
+                const parsed = JSON.parse(jsonStr);
+                const delta = parsed?.choices?.[0]?.delta?.content || "";
+                if (delta) {
+                  receivedAnyChunk = true;
+                  aiMsgObj.text += delta;
+                  aiBubbleTextEl.innerHTML = formatMarkdown(aiMsgObj.text);
+                  $("chat").scrollTop = $("chat").scrollHeight;
+                }
+              } catch (_) {}
+            }
+          }
+          return;
+        }
+      } catch (err) {
+        if (err.name === "AbortError") throw err;
+        lastError = err;
+
+        /* 404 Model Fallback: gemini-4-hydrogen for Gemini, gpt-6-luna for ChatGPT */
+        if (err.status === 404 && !modelFallbackUsed && effectiveModel !== fallbackModel) {
+          modelFallbackUsed = true;
+          effectiveModel = fallbackModel;
+          updateFooterModelDisplay(isAutoSelection ? "auto" : effectiveModel, effectiveModel);
+          continue;
+        }
+
+        if (!receivedAnyChunk && (err.status === 429 || err.status === 401 || err.status === 403) && kIdx < keys.length - 1) {
+          kIdx += 1;
+          continue;
+        }
+
+        throw err;
+      }
+    }
+
+    throw lastError || new Error("فشلت جميع مفاتيح API المتاحة.");
+  }
+
+  async function sendMessage(overrideText) {
+    if (isBusy) return;
+
+    const text = (overrideText !== undefined ? overrideText : $("promptInput").value).trim();
+    if (!text && !pendingImage) return;
+
+    if (text.length > MAX_CHARS) {
+      showToast(`تجاوزت الحد الأقصى (${MAX_CHARS} حرف)`);
+      return;
+    }
+
+    if (!hasAnyApiKey()) {
+      openModal("onboardingModal");
+      return;
+    }
+
+    /* Unlimited messages in Private Edition */
+    const today = todayDateStr();
+    if (settings.usageDate !== today) {
+      settings.usageDate = today;
+      settings.usageCount = 0;
+    }
+
+    const chat = getCurrentChat();
+
+    if (editingMessageId) {
+      const editIdx = chat.messages.findIndex((m) => m.id === editingMessageId);
+      if (editIdx >= 0) {
+        chat.messages = chat.messages.slice(0, editIdx);
+      }
+      editingMessageId = null;
+    }
+
+    if (!chat.messages.length && text) {
+      chat.title = text.slice(0, 36);
+    }
+
+    const userMsg = {
+      id: generateUUID(),
+      role: "user",
+      text: text || "حلّل هذه الصورة",
+      image: pendingImage ? { ...pendingImage } : null,
+      timestamp: Date.now()
+    };
+
+    const enabledSources = sources.filter((s) => s.enabled);
+    const provider = settings.provider || "gemini";
+    const isAutoSelection = settings.model === "auto";
+    const chosenModel = isAutoSelection
+      ? resolveAutoModel(provider, userMsg.text, enabledSources, Boolean(userMsg.image))
+      : settings.model;
+
+    updateFooterModelDisplay(settings.model, chosenModel);
+
+    chat.messages.push(userMsg);
+    chat.updatedAt = Date.now();
+
+    pendingImage = null;
+    $("pendingImgBar").classList.remove("show");
+    if (overrideText === undefined) {
+      $("promptInput").value = "";
+      $("promptInput").style.height = "auto";
+    }
+    updateComposerState();
+
+    settings.usageCount += 1;
+    await saveSettingsToDB();
+    await saveChatToDB(chat);
+    updateUsageAndStatsUI();
+    updateFooterModelDisplay(settings.model, chosenModel);
+    renderChatList();
+
+    if (!settings.focusMode && navigator.vibrate) {
+      try { navigator.vibrate(10); } catch (_) {}
+    }
+
+    const container = $("chat");
+    const welcomeEl = container.querySelector(".welcome");
+    if (welcomeEl) welcomeEl.remove();
+    container.appendChild(createMessageNode(userMsg));
+
+    const aiMsg = {
+      id: generateUUID(),
+      role: "ai",
+      text: "",
+      webSources: [],
+      timestamp: Date.now()
+    };
+    const aiNode = createMessageNode(aiMsg);
+    const aiBubbleTextEl = aiNode.querySelector(".bubble-text");
+    aiBubbleTextEl.innerHTML = `<span style="color:var(--muted);">⏳ ArHor يفكر...</span>`;
+    container.appendChild(aiNode);
+    container.scrollTop = container.scrollHeight;
+
+    currentAbortController = new AbortController();
+    let timedOut = false;
+    const timeoutId = setTimeout(() => {
+      timedOut = true;
+      currentAbortController?.abort();
+    }, 60000);
+
+    setBusyState(true);
+
+    try {
+      const keys = getKeysForProvider(provider);
+      const summary = await ensureHistorySummary(chat, provider, keys[0], chosenModel);
+
+      let sysText = settings.persona || DEFAULT_PERSONA;
+      if (summary) {
+        sysText += `\n\n[ملخص بداية المحادثة السابقة]: ${summary}`;
+      }
+      if (settings.notebookOnly) {
+        sysText += "\nمهم: أجب حصرياً من مصادر دفتر الملاحظات المرفقة فقط.";
+      }
+
+      const recentMessages = chat.messages.slice(-12);
+
+      await streamWithFailover({
+        provider,
+        initialModel: chosenModel,
+        isAutoSelection,
+        sysText,
+        enabledSources,
+        recentMessages,
+        aiBubbleTextEl,
+        aiMsgObj: aiMsg,
+        abortSignal: currentAbortController.signal
+      });
+
+      if (!aiMsg.text.trim()) {
+        aiMsg.text = "لم أتمكن من توليد إجابة.";
+      }
+    } catch (err) {
+      if (timedOut) {
+        aiMsg.text = "⚠️ النت بطيء";
+        showToast("النت بطيء");
+      } else if (err.name === "AbortError") {
+        aiMsg.text = aiMsg.text ? `${aiMsg.text}\n\n*(تم إيقاف التوليد)*` : "⏹️ تم إيقاف التوليد.";
+      } else {
+        aiMsg.text = `⚠️ خطأ: ${err.message}`;
+      }
+    } finally {
+      clearTimeout(timeoutId);
+      currentAbortController = null;
+      chat.messages.push(aiMsg);
+      chat.updatedAt = Date.now();
+      await saveChatToDB(chat);
+
+      const finalizedNode = createMessageNode(aiMsg);
+      aiNode.replaceWith(finalizedNode);
+      container.scrollTop = container.scrollHeight;
+      setBusyState(false);
+    }
+  }
+
+  /* ==========================================================================
+     PHASE 4: VOICE INPUT, PDF EXPORT, PRICING, ONBOARDING & EVENTS
+     ========================================================================== */
+  let rec = null;
+  let micTimeoutId = null;
+
+  function stopVoiceRecognition() {
+    clearTimeout(micTimeoutId);
+    micTimeoutId = null;
+    if (rec) {
+      try { rec.stop(); } catch (_) {}
+      rec = null;
+    }
+    $("micBtn").classList.remove("recording");
+  }
+
+  function toggleVoice() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+      showToast("الإدخال الصوتي غير مدعوم على هذا الجهاز.");
+      return;
+    }
+    if (rec) {
+      stopVoiceRecognition();
+      return;
+    }
+    rec = new SR();
+    rec.lang = "ar-EG";
+    rec.continuous = false;
+    $("micBtn").classList.add("recording");
+
+    micTimeoutId = setTimeout(() => {
+      stopVoiceRecognition();
+      showToast("تم إيقاف الميكروفون بعد 60 ثانية");
+    }, 60000);
+
+    rec.onresult = (e) => {
+      const transcript = e.results?.[0]?.[0]?.transcript || "";
+      $("promptInput").value = ($("promptInput").value + " " + transcript).trim();
+      updateComposerState();
+    };
+    rec.onend = () => {
+      stopVoiceRecognition();
+    };
+    rec.onerror = () => {
+      stopVoiceRecognition();
+    };
+    rec.start();
+  }
+
+  window.onbeforeunload = () => {
+    stopVoiceRecognition();
+    stopActiveSpeech();
+  };
+
+  function exportFullChatPDF() {
+    closeAll();
+    document.querySelectorAll("#chat .msg").forEach((el) => el.classList.remove("printing-hidden"));
+    setTimeout(() => window.print(), 120);
+  }
+
+  function exportSingleTurnPDF(aiMsgId) {
+    const allMsgs = Array.from(document.querySelectorAll("#chat .msg"));
+    const aiIndex = allMsgs.findIndex((el) => el.dataset.id === aiMsgId);
+    allMsgs.forEach((el, idx) => {
+      const isTargetAi = idx === aiIndex;
+      const isPrecedingUser = idx === aiIndex - 1 && el.classList.contains("user");
+      el.classList.toggle("printing-hidden", !(isTargetAi || isPrecedingUser));
+    });
+    window.print();
+    setTimeout(() => {
+      allMsgs.forEach((el) => el.classList.remove("printing-hidden"));
+    }, 500);
+  }
+
+  function renderPricingCards() {
+    const isStudent = $("studentDiscountToggle").checked;
+    const isTech = $("techDiscountToggle").checked;
+    const lucky = isLuckyDayActive();
+    const factor = lucky ? 0.9 : 1;
+
+    const stdPrice = Math.round(100 * factor);
+    const stuPrice = Math.round(50 * factor);
+    const techPrice = Math.round(77 * factor);
+
+    const cards = [
+      {
+        id: "standard",
+        title: "الباقة العادية",
+        price: `${stdPrice} جنيه / أسبوع`,
+        badge: lucky ? "خصم يوم الحظ 10%" : "1 مفتاح لكل مزود",
+        note: "تشمل 1 مفتاح API لكل مزود (Gemini + ChatGPT)",
+        featured: !isStudent && !isTech
+      },
+      {
+        id: "plus",
+        title: "باقة الطلاب (بلس)",
+        price: `${stuPrice} جنيه / أسبوع`,
+        badge: lucky ? "خصم 50% + 10% حظ" : "خصم 50%",
+        note: "بالثقة، من غير ورق • حتى 3 مفاتيح لكل مزود",
+        featured: isStudent
+      },
+      {
+        id: "pro",
+        title: "تخطيط وتكنولوجيا (برو)",
+        price: `${techPrice} جنيه / أسبوع`,
+        badge: lucky ? "خصم 23% + 10% حظ" : "خصم 23%",
+        note: "حتى 5 مفاتيح لكل مزود + أولوية التبديل التلقائي",
+        featured: isTech && !isStudent
+      }
+    ];
+
+    const container = $("pricingCardsContainer");
+    container.textContent = "";
+
+    cards.forEach((c) => {
+      const card = document.createElement("div");
+      card.className = "price-card" + (c.featured ? " featured" : "");
+
+      const h4 = document.createElement("h4");
+      const titleSpan = document.createElement("span");
+      titleSpan.textContent = c.title;
+      const badgeSpan = document.createElement("span");
+      badgeSpan.className = "discount-pill";
+      badgeSpan.textContent = c.badge;
+      h4.append(titleSpan, badgeSpan);
+
+      const priceDiv = document.createElement("div");
+      priceDiv.className = "price-tag";
+      priceDiv.textContent = c.price;
+
+      const noteDiv = document.createElement("div");
+      noteDiv.className = "trust-note";
+      noteDiv.textContent = c.note;
+
+      const subBtn = document.createElement("button");
+      subBtn.type = "button";
+      subBtn.className = c.featured ? "btn gold" : "btn";
+      subBtn.textContent = "اشترك";
+      subBtn.addEventListener("click", async () => {
+        settings.plan = c.id;
+        await saveSettingsToDB();
+        alert(`تم اختيار ${c.title} (${c.price}) بنجاح! الدفع الإلكتروني قيد التفعيل قريباً.`);
+      });
+
+      card.append(h4, priceDiv, noteDiv, subBtn);
+      container.appendChild(card);
+    });
+  }
+
+  /* Model Dropdown Population with "auto - تلقائي" at the top */
+  function populateModelOptions(selectEl, provider, selectedModel) {
+    const models = PROVIDER_MODELS[provider] || PROVIDER_MODELS.gemini;
+    selectEl.textContent = "";
+
+    const autoOpt = document.createElement("option");
+    autoOpt.value = "auto";
+    autoOpt.textContent = "auto - تلقائي";
+    selectEl.appendChild(autoOpt);
+
+    models.forEach((m) => {
+      const opt = document.createElement("option");
+      opt.value = m;
+      opt.textContent = m;
+      selectEl.appendChild(opt);
+    });
+
+    if (selectedModel === "auto" || models.includes(selectedModel)) {
+      selectEl.value = selectedModel;
+    } else {
+      selectEl.value = "auto";
+    }
+  }
+
+  function syncThinkingLevelFieldVisibility(provider, selectedModel) {
+    const field = $("thinkingLevelField");
+    if (!field) return;
+    const isGemini = provider === "gemini";
+    field.style.display = isGemini ? "block" : "none";
+    if (isGemini) {
+      $("thinkingLevelSelect").value = getDefaultThinkingLevelForModel(selectedModel);
+    }
+  }
+
+  function renderProviderKeysList() {
+    const provider = $("providerSelect").value || settings.provider;
+    const keys = getKeysForProvider(provider);
+    const maxKeys = PLAN_KEY_LIMITS[settings.plan] || 1;
+    $("keySlotLabel").textContent = `مفاتيح ${provider === "chatgpt" ? "ChatGPT" : "Gemini"} (${keys.length} / ${maxKeys} متاح في باقتك)`;
+
+    const list = $("providerKeyList");
+    list.textContent = "";
+
+    keys.forEach((k, idx) => {
+      const row = document.createElement("div");
+      row.className = "key-item";
+
+      let revealed = false;
+      const maskSpan = document.createElement("span");
+      maskSpan.className = "key-mask";
+      const maskedStr = k.length > 8 ? `${k.slice(0, 4)}••••••••${k.slice(-4)}` : "••••••••";
+      maskSpan.textContent = maskedStr;
+
+      const eyeBtn = document.createElement("button");
+      eyeBtn.type = "button";
+      eyeBtn.className = "tiny-btn";
+      eyeBtn.textContent = "👁️";
+      eyeBtn.title = "إظهار / إخفاء";
+      eyeBtn.addEventListener("click", () => {
+        revealed = !revealed;
+        maskSpan.textContent = revealed ? k : maskedStr;
+        eyeBtn.textContent = revealed ? "🙈" : "👁️";
+      });
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "tiny-btn";
+      delBtn.style.color = "var(--danger)";
+      delBtn.textContent = "🗑️";
+      delBtn.title = "حذف المفتاح";
+      delBtn.addEventListener("click", async () => {
+        settings.apiKeys[provider] = keys.filter((_, i) => i !== idx);
+        await saveSettingsToDB();
+        renderProviderKeysList();
+      });
+
+      row.append(maskSpan, eyeBtn, delBtn);
+      list.appendChild(row);
+    });
+  }
+
+  async function addKeyToProvider(provider, rawKey) {
+    const key = (rawKey || "").trim();
+    if (!key) return false;
+    const keys = getKeysForProvider(provider);
+    const maxKeys = PLAN_KEY_LIMITS[settings.plan] || 1;
+    if (keys.includes(key)) {
+      showToast("هذا المفتاح مضاف بالفعل");
+      return true;
+    }
+    if (keys.length >= maxKeys) {
+      alert(`وصلت للحد الأقصى (${maxKeys} مفتاح) في باقتك الحالية. يمكنك ترقية الباقة من 💎 لإضافة مفاتيح أكثر.`);
+      return false;
+    }
+    settings.apiKeys[provider] = [...keys, key];
+    await saveSettingsToDB();
+    return true;
+  }
+
+  function isNoteModalOpenWithUnsavedChanges() {
+    if (!$("noteModal").classList.contains("show")) return false;
+    const t = $("noteTitleInput").value.trim();
+    const c = $("noteContentInput").value.trim();
+    return t.length > 0 || c.length > 0;
+  }
+
+  function closeAll(force = false) {
+    if (!force && isNoteModalOpenWithUnsavedChanges()) {
+      const ok = confirm("عايز تقفل من غير ما تحفظ؟");
+      if (!ok) return;
+      localStorage.removeItem("arhor_note_draft");
+      $("noteTitleInput").value = "";
+      $("noteContentInput").value = "";
+    }
+    $("overlay").classList.remove("show");
+    $("chatsDrawer").classList.remove("open");
+    $("notebookDrawer").classList.remove("open");
+    $("settingsModal").classList.remove("show");
+    $("noteModal").classList.remove("show");
+    $("onboardingModal").classList.remove("show");
+    $("pricingModal").classList.remove("show");
+    $("privacyModal").classList.remove("show");
+  }
+
+  function openDrawer(id) {
+    closeAll(true);
+    $("overlay").classList.add("show");
+    $(id).classList.add("open");
+  }
+
+  function openModal(id) {
+    closeAll(true);
+    if (id === "settingsModal") {
+      const prov = settings.provider || "gemini";
+      $("providerSelect").value = prov;
+      populateModelOptions($("modelSelect"), prov, settings.model);
+      syncThinkingLevelFieldVisibility(prov, settings.model);
+      if (settings.thinkingLevel) {
+        $("thinkingLevelSelect").value = settings.thinkingLevel;
+      }
+      $("personaInput").value = settings.persona || DEFAULT_PERSONA;
+      $("apiKeyInput").value = "";
+      renderProviderKeysList();
+    } else if (id === "noteModal") {
+      try {
+        const draft = JSON.parse(localStorage.getItem("arhor_note_draft") || "null");
+        if (draft) {
+          $("noteTitleInput").value = draft.title || "";
+          $("noteContentInput").value = draft.content || "";
+        }
+      } catch (_) {}
+    } else if (id === "pricingModal") {
+      renderPricingCards();
+    } else if (id === "onboardingModal") {
+      const prov = settings.provider || "gemini";
+      $("onboardProviderSelect").value = prov;
+      populateModelOptions($("onboardModelSelect"), prov, settings.model);
+    }
+    $("overlay").classList.add("show");
+    $(id).classList.add("show");
+  }
+
+  function updateComposerState() {
+    const val = $("promptInput").value;
+    const len = val.length;
+    const counter = $("charCounter");
+    counter.textContent = `${len} / ${MAX_CHARS} حرف`;
+    counter.classList.toggle("over-limit", len > MAX_CHARS);
+
+    const sendBtn = $("sendBtn");
+    if (!isBusy) {
+      const hasContent = val.trim().length > 0 || Boolean(pendingImage);
+      sendBtn.classList.toggle("has-text", hasContent);
+      sendBtn.textContent = hasContent ? "⬆️ إرسال" : "⬆️";
+      sendBtn.disabled = len > MAX_CHARS;
+    }
+  }
+
+  function createNewChat() {
+    const c = {
+      id: generateUUID(),
+      title: "محادثة جديدة",
+      pinned: false,
+      updatedAt: Date.now(),
+      historySummary: "",
+      summarizedCount: 0,
+      messages: []
+    };
+    chats.unshift(c);
+    currentChatId = c.id;
+    saveChatToDB(c);
+    saveSettingsToDB();
+    renderChatList();
+    renderMessages();
+    closeAll(true);
+  }
+
+  /* ==========================================================================
+     EVENT LISTENERS WIRING (100% addEventListener, Zero Inline Handlers)
+     ========================================================================== */
+  $("headerLogoImg").addEventListener("error", function () {
+    this.style.display = "none";
+    this.nextElementSibling.style.display = "grid";
+  });
+  $("onboardLogoImg").addEventListener("error", function () {
+    this.style.display = "none";
+    this.nextElementSibling.style.display = "grid";
+  });
+
+  $("overlay").addEventListener("click", () => closeAll(false));
+  $("menuBtn").addEventListener("click", () => openDrawer("chatsDrawer"));
+  $("notebookBtn").addEventListener("click", () => openDrawer("notebookDrawer"));
+  $("settingsBtn").addEventListener("click", () => openModal("settingsModal"));
+  $("pricingBtn").addEventListener("click", () => openModal("pricingModal"));
+  $("privacyQuickBtn").addEventListener("click", () => openModal("privacyModal"));
+  $("openTermsFromSettingsBtn").addEventListener("click", () => openModal("privacyModal"));
+  $("closePrivacyModalBtn").addEventListener("click", () => closeAll(true));
+  $("closePricingModalBtn").addEventListener("click", () => closeAll(true));
+  $("closeChatsDrawerBtn").addEventListener("click", () => closeAll(true));
+  $("closeNotebookDrawerBtn").addEventListener("click", () => closeAll(true));
+  $("closeSettingsModalBtn").addEventListener("click", () => closeAll(true));
+  $("closeNoteModalBtn").addEventListener("click", () => closeAll(false));
+  $("luckyBanner").addEventListener("click", () => openModal("pricingModal"));
+
+  $("welcomeHomeBtn").addEventListener("click", () => {
+    const current = getCurrentChat();
+    if (current.messages.length === 0) {
+      renderMessages();
+    } else {
+      createNewChat();
+    }
+  });
+
+  $("focusModeBtn").addEventListener("click", async () => {
+    settings.focusMode = !settings.focusMode;
+    await saveSettingsToDB();
+    applyFocusMode();
+  });
+
+  $("themeBtn").addEventListener("click", async () => {
+    settings.theme = settings.theme === "dark" ? "light" : "dark";
+    await saveSettingsToDB();
+    applyTheme();
+  });
+
+  $("webToggle").addEventListener("click", async () => {
+    settings.webSearch = !settings.webSearch;
+    if (settings.webSearch) settings.notebookOnly = false;
+    await saveSettingsToDB();
+    updateModeButtons();
+  });
+
+  $("notebookOnlyToggle").addEventListener("click", async () => {
+    settings.notebookOnly = !settings.notebookOnly;
+    if (settings.notebookOnly) settings.webSearch = false;
+    await saveSettingsToDB();
+    updateModeButtons();
+  });
+
+  $("newChatBtn").addEventListener("click", createNewChat);
+  $("newChatQuick").addEventListener("click", createNewChat);
+  $("exportFullChatPdfBtn").addEventListener("click", exportFullChatPDF);
+  $("chatSearchInput").addEventListener("input", renderChatList);
+
+  $("studentDiscountToggle").addEventListener("change", (e) => {
+    if (e.target.checked) $("techDiscountToggle").checked = false;
+    renderPricingCards();
+  });
+  $("techDiscountToggle").addEventListener("change", (e) => {
+    if (e.target.checked) $("studentDiscountToggle").checked = false;
+    renderPricingCards();
+  });
+
+  $("providerSelect").addEventListener("change", (e) => {
+    const prov = e.target.value;
+    populateModelOptions($("modelSelect"), prov, settings.model);
+    syncThinkingLevelFieldVisibility(prov, $("modelSelect").value);
+    renderProviderKeysList();
+  });
+
+  $("modelSelect").addEventListener("change", (e) => {
+    const chosen = e.target.value;
+    const prov = $("providerSelect").value;
+    syncThinkingLevelFieldVisibility(prov, chosen);
+    if (prov === "gemini") {
+      notifyIfPaidModelOnFreePlan(chosen);
+    }
+  });
+
+  $("toggleInputKeyVisBtn").addEventListener("click", () => {
+    const inp = $("apiKeyInput");
+    const isPass = inp.type === "password";
+    inp.type = isPass ? "text" : "password";
+    $("toggleInputKeyVisBtn").textContent = isPass ? "🙈" : "👁️";
+  });
+
+  $("addApiKeyBtn").addEventListener("click", async () => {
+    const prov = $("providerSelect").value;
+    const added = await addKeyToProvider(prov, $("apiKeyInput").value);
+    if (added) {
+      $("apiKeyInput").value = "";
+      renderProviderKeysList();
+      renderMessages();
+    }
+  });
+
+  $("saveSettingsBtn").addEventListener("click", async () => {
+    const prov = $("providerSelect").value;
+    const pendingKeyVal = $("apiKeyInput").value.trim();
+    if (pendingKeyVal) {
+      await addKeyToProvider(prov, pendingKeyVal);
+      $("apiKeyInput").value = "";
+    }
+    settings.provider = prov;
+    settings.model = $("modelSelect").value;
+    settings.thinkingLevel =
+      prov === "gemini"
+        ? $("thinkingLevelSelect").value
+        : getDefaultThinkingLevelForModel(settings.model);
+    settings.persona = $("personaInput").value.trim() || DEFAULT_PERSONA;
+
+    lastActiveResolvedModel =
+      settings.model === "auto"
+        ? DEFAULT_PROVIDER_MODEL[prov]
+        : settings.model;
+
+    await saveSettingsToDB();
+    updateUsageAndStatsUI();
+    renderMessages();
+    closeAll(true);
+    if (prov === "gemini" && notifyIfPaidModelOnFreePlan(settings.model)) {
+      return;
+    }
+    showToast("تم حفظ الإعدادات");
+  });
+
+  /* Onboarding Events */
+  $("onboardProviderSelect").addEventListener("change", (e) => {
+    populateModelOptions($("onboardModelSelect"), e.target.value, "auto");
+  });
+  $("onboardModelSelect").addEventListener("change", (e) => {
+    if ($("onboardProviderSelect").value === "gemini") {
+      notifyIfPaidModelOnFreePlan(e.target.value);
+    }
+  });
+  $("toggleOnboardKeyVisBtn").addEventListener("click", () => {
+    const inp = $("onboardKeyInput");
+    const isPass = inp.type === "password";
+    inp.type = isPass ? "text" : "password";
+    $("toggleOnboardKeyVisBtn").textContent = isPass ? "🙈" : "👁️";
+  });
+  $("finishOnboardingBtn").addEventListener("click", async () => {
+    const key = $("onboardKeyInput").value.trim();
+    if (!key) {
+      alert("من فضلك أدخل مفتاح API أولاً لكي يعمل ArHor.");
+      return;
+    }
+    const prov = $("onboardProviderSelect").value;
+    settings.provider = prov;
+    settings.model = $("onboardModelSelect").value;
+    settings.thinkingLevel = getDefaultThinkingLevelForModel(settings.model);
+    settings.onboardingDone = true;
+    lastActiveResolvedModel =
+      settings.model === "auto"
+        ? DEFAULT_PROVIDER_MODEL[prov]
+        : settings.model;
+    await addKeyToProvider(prov, key);
+    await saveSettingsToDB();
+    updateUsageAndStatsUI();
+    renderMessages();
+    closeAll(true);
+    showToast("أهلاً بك في ArHor 🚀");
+  });
+
+  /* Code block copy delegation */
+  $("chat").addEventListener("click", (e) => {
+    const copyBtn = e.target.closest('[data-action="copy-code"]');
+    if (!copyBtn) return;
+    const codeEl = copyBtn.closest(".code-block-wrap")?.querySelector("pre code");
+    if (codeEl) {
+      navigator.clipboard?.writeText(codeEl.textContent || "");
+      copyBtn.textContent = "✅ تم النسخ";
+      setTimeout(() => { copyBtn.textContent = "📋 نسخ الكود"; }, 1800);
+    }
+  });
+
+  $("sendBtn").addEventListener("click", () => {
+    if (isBusy && currentAbortController) {
+      currentAbortController.abort();
+      return;
+    }
+    sendMessage();
+  });
+
+  $("micBtn").addEventListener("click", toggleVoice);
+
+  $("promptInput").addEventListener("input", function () {
+    this.style.height = "auto";
+    this.style.height = Math.min(this.scrollHeight, 110) + "px";
+    updateComposerState();
+  });
+
+  $("promptInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      if (!isBusy) sendMessage();
+    }
+  });
+
+  $("attachImgBtn").addEventListener("click", () => $("chatImgInput").click());
+  $("chatImgInput").addEventListener("change", (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    const r = new FileReader();
+    r.onload = () => {
+      pendingImage = {
+        dataUrl: r.result,
+        mimeType: f.type,
+        base64: String(r.result).split(",")[1]
+      };
+      $("pendingImgThumb").src = r.result;
+      $("pendingImgBar").classList.add("show");
+      updateComposerState();
+    };
+    r.readAsDataURL(f);
+    e.target.value = "";
+  });
+  $("removePendingImg").addEventListener("click", () => {
+    pendingImage = null;
+    $("pendingImgBar").classList.remove("show");
+    updateComposerState();
+  });
+
+  $("uploadSourceBtn").addEventListener("click", () => $("sourceFileInput").click());
+  $("sourceFileInput").addEventListener("change", async (e) => {
+    for (const f of Array.from(e.target.files || [])) {
+      if (f.size > 15 * 1024 * 1024) {
+        alert(`الملف ${f.name} أكبر من 15 ميجابايت.`);
+        continue;
+      }
+      if (f.type.startsWith("text/") || /\.(txt|md|csv|json)$/i.test(f.name)) {
+        const srcObj = {
+          id: generateUUID(),
+          name: f.name,
+          kind: "text",
+          content: await f.text(),
+          enabled: true
+        };
+        await idbPut("sources", srcObj);
+        sources.push(srcObj);
+      } else {
+        const dataUrl = await new Promise((r) => {
+          const fr = new FileReader();
+          fr.onload = () => r(fr.result);
+          fr.readAsDataURL(f);
+        });
+        const kind = f.type === "application/pdf" ? "pdf" : "image";
+        const srcObj = {
+          id: generateUUID(),
+          name: f.name,
+          kind,
+          mimeType: f.type || (kind === "pdf" ? "application/pdf" : "image/jpeg"),
+          base64: String(dataUrl).split(",")[1],
+          enabled: true
+        };
+        await idbPut("sources", srcObj);
+        sources.push(srcObj);
+      }
+    }
+    renderSources();
+    e.target.value = "";
+  });
+
+  $("notebookQuickActions").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-instruction]");
+    if (!btn) return;
+    if (!sources.some((s) => s.enabled)) {
+      alert("ارفع مصدراً وفعّله أولاً.");
+      return;
+    }
+    closeAll(true);
+    sendMessage(btn.dataset.instruction);
+  });
+
+  $("addNoteBtn").addEventListener("click", () => openModal("noteModal"));
+  function saveNoteDraft() {
+    localStorage.setItem(
+      "arhor_note_draft",
+      JSON.stringify({
+        title: $("noteTitleInput").value,
+        content: $("noteContentInput").value
+      })
+    );
+  }
+  $("noteTitleInput").addEventListener("input", saveNoteDraft);
+  $("noteContentInput").addEventListener("input", saveNoteDraft);
+
+  $("saveNoteBtn").addEventListener("click", async () => {
+    const title = $("noteTitleInput").value.trim() || "ملاحظة شخصية";
+    const content = $("noteContentInput").value.trim();
+    if (!content) return;
+    const srcObj = {
+      id: generateUUID(),
+      name: title,
+      kind: "text",
+      content,
+      enabled: true
+    };
+    await idbPut("sources", srcObj);
+    sources.push(srcObj);
+    renderSources();
+    localStorage.removeItem("arhor_note_draft");
+    $("noteTitleInput").value = "";
+    $("noteContentInput").value = "";
+    openDrawer("notebookDrawer");
+  });
+
+  /* ==========================================================================
+     PRIVATE ACCESS GATE LOGIC (SHA-256 HASH COMPARISON + 3-STRIKE 10M LOCK)
+     ========================================================================== */
+  const EXPECTED_PASS_HASH = "4d0e7f0895082129649b8123f5a49e3ea69368a0b15233288508bb2376cf27f2";
+  const LOCK_ATTEMPTS_KEY = "arhor_gate_attempts";
+  const LOCK_UNTIL_KEY = "arhor_gate_lock_until";
+  const SESSION_UNLOCK_KEY = "arhor_gate_unlocked";
+  const LOCK_DURATION_MS = 10 * 60 * 1000;
+
+  async function sha256Hex(str) {
+    const data = new TextEncoder().encode(str);
+    const hashBuffer = await crypto.subtle.digest("SHA-256", data);
+    return Array.from(new Uint8Array(hashBuffer))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+  }
+
+  function initPrivateGate(onUnlocked) {
+    const gate = $("privateAuthGate");
+    const passInput = $("gatePasswordInput");
+    const unlockBtn = $("unlockGateBtn");
+    const errEl = $("gateErrorMsg");
+    const toggleBtn = $("toggleGatePassBtn");
+    const gateLogo = $("gateLogoImg");
+
+    if (gateLogo) {
+      gateLogo.addEventListener("error", function () {
+        this.style.display = "none";
+        this.nextElementSibling.style.display = "grid";
+      });
+    }
+
+    if (sessionStorage.getItem(SESSION_UNLOCK_KEY) === "1") {
+      gate.classList.add("hidden");
+      onUnlocked();
+      return;
+    }
+
+    toggleBtn.addEventListener("click", () => {
+      const isPass = passInput.type === "password";
+      passInput.type = isPass ? "text" : "password";
+      toggleBtn.textContent = isPass ? "🙈" : "👁️";
+    });
+
+    let lockTimer = null;
+
+    function refreshLockState() {
+      const lockUntil = Number(localStorage.getItem(LOCK_UNTIL_KEY) || "0");
+      const now = Date.now();
+      if (lockUntil > now) {
+        passInput.disabled = true;
+        unlockBtn.disabled = true;
+        const remSec = Math.ceil((lockUntil - now) / 1000);
+        const mins = String(Math.floor(remSec / 60)).padStart(2, "0");
+        const secs = String(remSec % 60).padStart(2, "0");
+        errEl.textContent = `تم قفل الصفحة لمدة 10 دقائق بعد 3 محاولات خاطئة (${mins}:${secs})`;
+        return true;
+      } else {
+        if (lockUntil > 0) {
+          localStorage.removeItem(LOCK_UNTIL_KEY);
+          localStorage.setItem(LOCK_ATTEMPTS_KEY, "0");
+        }
+        passInput.disabled = false;
+        unlockBtn.disabled = false;
+        if (errEl.textContent.startsWith("تم قفل الصفحة")) {
+          errEl.textContent = "";
+        }
+        return false;
+      }
+    }
+
+    refreshLockState();
+    lockTimer = setInterval(refreshLockState, 1000);
+
+    async function attemptUnlock() {
+      if (refreshLockState()) return;
+      const candidate = passInput.value;
+      if (!candidate) return;
+
+      const digest = await sha256Hex(candidate);
+      if (digest === EXPECTED_PASS_HASH) {
+        localStorage.removeItem(LOCK_ATTEMPTS_KEY);
+        localStorage.removeItem(LOCK_UNTIL_KEY);
+        sessionStorage.setItem(SESSION_UNLOCK_KEY, "1");
+        clearInterval(lockTimer);
+        passInput.value = "";
+        gate.classList.add("hidden");
+        onUnlocked();
+      } else {
+        const attempts = Number(localStorage.getItem(LOCK_ATTEMPTS_KEY) || "0") + 1;
+        localStorage.setItem(LOCK_ATTEMPTS_KEY, String(attempts));
+        passInput.value = "";
+        if (attempts >= 3) {
+          localStorage.setItem(LOCK_UNTIL_KEY, String(Date.now() + LOCK_DURATION_MS));
+          refreshLockState();
+        } else {
+          errEl.textContent = `كلمة المرور غير صحيحة (${attempts} / 3)`;
+        }
+      }
+    }
+
+    unlockBtn.addEventListener("click", attemptUnlock);
+    passInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        attemptUnlock();
+      }
+    });
+  }
+
+  /* ==========================================================================
+     BOOTSTRAP APPLICATION
+     ========================================================================== */
+  async function bootstrap() {
+    await initDB();
+    await loadAllAppData();
+    applyTheme();
+    applyFocusMode();
+    updateModeButtons();
+    updateLuckyDayUI();
+    updateUsageAndStatsUI();
+    updateComposerState();
+    renderSources();
+    renderChatList();
+    renderMessages();
+
+    if (!settings.onboardingDone && !hasAnyApiKey()) {
+      openModal("onboardingModal");
+    }
+  }
+
+  initPrivateGate(() => { bootstrap(); });
+</script>
+</body>
+
+                                                         </html>
