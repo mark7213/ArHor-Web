@@ -168,12 +168,12 @@
       animation: bubbleIn 0.22s ease-out;
     }
     .msg.user {
-      align-self: flex-start; /* Right side in dir="rtl" */
+      align-self: flex-start;
       margin-left: auto;
       margin-right: 0;
     }
     .msg.ai {
-      align-self: flex-end; /* Left side in dir="rtl" */
+      align-self: flex-end;
       margin-right: auto;
       margin-left: 0;
       max-width: 90%;
@@ -386,7 +386,7 @@
         height: auto !important; overflow: visible !important;
       }
       header, .mode-bar, .lucky-banner, .composer-shell, #pendingImgBar,
-      .overlay, .drawer, .modal, .msg-meta, .copy-code-btn, .toast-bar {
+      .overlay, .drawer, .modal, .msg-meta, .copy-code-btn, .toast-bar, .auth-gate {
         display: none !important;
       }
       .app { display: block !important; height: auto !important; }
@@ -420,6 +420,7 @@
   </style>
 </head>
 <body>
+
 <div class="app">
   <!-- HEADER -->
   <header>
@@ -483,7 +484,7 @@
     </div>
     <div class="composer-footer">
       <span class="char-counter" id="charCounter">0 / 8000 حرف</span>
-      <span id="activeProviderHint" style="font-size:10.5px;">Gemini • gemini-2.0-flash</span>
+      <span id="activeProviderHint" style="font-size:10.5px;">Auto • شغال دلوقتي: gemini-4-hydrogen</span>
     </div>
   </div>
 </div>
@@ -550,6 +551,15 @@
     <div class="field">
       <label>نموذج الذكاء الاصطناعي (Model)</label>
       <select id="modelSelect" dir="ltr"></select>
+    </div>
+
+    <div class="field" id="thinkingLevelField">
+      <label>مستوى التفكير (Gemini thinking_level)</label>
+      <select id="thinkingLevelSelect" dir="ltr">
+        <option value="high">high</option>
+        <option value="medium">medium</option>
+        <option value="low">low</option>
+      </select>
     </div>
 
     <div class="field">
@@ -667,20 +677,69 @@
 
 <script>
   /* ==========================================================================
-     PHASE 1: CORE STATE, UUID, INDEXEDDB MIGRATION & SECURITY HELPERS (Items 1-10)
+     PHASE 1: CORE STATE, MODELS, AUTO-ROUTER, UUID & INDEXEDDB (Items 1-10)
      ========================================================================== */
   const DEFAULT_PERSONA = "أنت ArHor (Argon Horusid)، مساعد ذكاء اصطناعي شخصي فائق الذكاء والدقة. أجب باللغة العربية بشكل واضح ومنظم، واستعن بالمصادر المرفقة أو البحث المباشر على الإنترنت عند الحاجة.";
   const MAX_CHARS = 8000;
   const DAILY_LIMIT = 20;
+
   const PROVIDER_MODELS = {
-    gemini: ["gemini-2.0-flash", "gemini-1.5-pro", "gemini-2.5-flash"],
-    chatgpt: ["gpt-4o-mini", "gpt-4o"]
+    gemini: [
+      "gemini-4-hydrogen",
+      "gemini-3.8-flash",
+      "gemini-3.5-flash-lite",
+      "gemini-4-neon",
+      "gemini-4-carbon"
+    ],
+    chatgpt: [
+      "gpt-6-luna",
+      "gpt-6.1-terra",
+      "gpt-6.2-sol",
+      "gpt-6-astra"
+    ]
   };
+
+  const DEFAULT_PROVIDER_MODEL = {
+    gemini: "gemini-4-hydrogen",
+    chatgpt: "gpt-6-luna"
+  };
+
   const PLAN_KEY_LIMITS = {
     standard: 1,
     plus: 3,
     pro: 5
   };
+
+  function getAllValidModelsForProvider(provider) {
+    return ["auto", ...(PROVIDER_MODELS[provider] || PROVIDER_MODELS.gemini)];
+  }
+
+  function getDefaultThinkingLevelForModel(modelName) {
+    return modelName === "gemini-4-carbon" ? "medium" : "high";
+  }
+
+  /* Smart Auto Model Selector */
+  function resolveAutoModel(provider, text, enabledSources, hasImage) {
+    const clean = String(text || "").trim();
+    const isLongOrHeavyFiles =
+      clean.length > 600 ||
+      enabledSources.length >= 2 ||
+      enabledSources.some((s) => s.kind === "pdf" || (s.content && s.content.length > 3000)) ||
+      (hasImage && clean.length > 250);
+
+    if (isLongOrHeavyFiles) {
+      return provider === "chatgpt" ? "gpt-6-astra" : "gemini-4-carbon";
+    }
+
+    const codeOrHardPattern =
+      /(```|function\s|const\s|let\s|var\s|import\s|class\s|def\s|SELECT\s|<\/?[a-z]+>|=>|\{|\}|;|npm\s|python|javascript|typescript|c\+\+|java\b|sql\b|html\b|css\b|كود|برمجة|دالة|خوارزمية|تصحيح|اشرح بالتفصيل|قارن بين|تحليل|استنتج|برهن|معادلة|تكامل|تفاضل|فيزياء|كيمياء|هندسة|دراسة جدوى|لماذا|كيف يعمل|explain|analyze|compare|prove|architecture|algorithm|solve)/i;
+
+    if (codeOrHardPattern.test(clean) || clean.length > 180) {
+      return provider === "chatgpt" ? "gpt-6.2-sol" : "gemini-4-neon";
+    }
+
+    return provider === "chatgpt" ? "gpt-6-luna" : "gemini-4-hydrogen";
+  }
 
   function generateUUID() {
     if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -704,7 +763,8 @@
 
   let settings = {
     provider: "gemini",
-    model: "gemini-2.0-flash",
+    model: "auto",
+    thinkingLevel: "high",
     apiKeys: { gemini: [], chatgpt: [] },
     persona: DEFAULT_PERSONA,
     theme: "dark",
@@ -726,6 +786,7 @@
   let db = null;
   let useFallbackStorage = false;
   let editingMessageId = null;
+  let lastActiveResolvedModel = DEFAULT_PROVIDER_MODEL.gemini;
 
   const $ = (id) => document.getElementById(id);
 
@@ -736,6 +797,17 @@
     bar.classList.add("show");
     clearTimeout(bar._timer);
     bar._timer = setTimeout(() => bar.classList.remove("show"), duration);
+  }
+
+  const PAID_ONLY_GEMINI_MODELS = new Set(["gemini-4-neon", "gemini-4-carbon"]);
+  const PAID_MODEL_MSG = "الموديل ده محتاج مفتاح مدفوع، جرب Hydrogen";
+
+  function notifyIfPaidModelOnFreePlan(modelName) {
+    if (PAID_ONLY_GEMINI_MODELS.has(modelName) && settings.plan === "standard") {
+      showToast(PAID_MODEL_MSG, 4000);
+      return true;
+    }
+    return false;
   }
 
   /* Item 4: IndexedDB with stores: sources, chats, settings + one-time migration + localStorage fallback */
@@ -844,6 +916,12 @@
     await idbDelete("chats", chatId);
   }
 
+  function normalizeStoredModel(provider, storedModel) {
+    const valid = getAllValidModelsForProvider(provider);
+    if (valid.includes(storedModel)) return storedModel;
+    return "auto";
+  }
+
   async function migrateFromLocalStorageIfNeeded() {
     const alreadyMigrated = localStorage.getItem("arhor_migrated") === "true";
     const legacyChatsRaw = localStorage.getItem("arhor_chats");
@@ -860,9 +938,12 @@
               : parsed.apiKey
               ? [parsed.apiKey]
               : [];
+            const prov = parsed.provider === "chatgpt" ? "chatgpt" : "gemini";
             settings = {
               ...settings,
               ...parsed,
+              provider: prov,
+              model: normalizeStoredModel(prov, parsed.model),
               apiKeys: {
                 gemini: migratedGeminiKeys,
                 chatgpt: Array.isArray(parsed.apiKeys?.chatgpt) ? parsed.apiKeys.chatgpt : []
@@ -919,9 +1000,13 @@
     const storedAppSettings = storedSettingsList.find((x) => x.id === "app_settings");
     if (storedAppSettings) {
       const { id, currentChatId: savedCid, ...rest } = storedAppSettings;
+      const prov = rest.provider === "chatgpt" ? "chatgpt" : "gemini";
       settings = {
         ...settings,
         ...rest,
+        provider: prov,
+        model: normalizeStoredModel(prov, rest.model),
+        plan: "standard" === "pro" ? "pro" : (rest.plan || "standard"),
         apiKeys: {
           gemini: Array.isArray(rest.apiKeys?.gemini) ? rest.apiKeys.gemini : [],
           chatgpt: Array.isArray(rest.apiKeys?.chatgpt) ? rest.apiKeys.chatgpt : []
@@ -930,7 +1015,11 @@
       if (savedCid) currentChatId = savedCid;
     }
 
-    // Reset daily usage counter if day changed
+    lastActiveResolvedModel =
+      settings.model === "auto"
+        ? DEFAULT_PROVIDER_MODEL[settings.provider]
+        : settings.model;
+
     const today = todayDateStr();
     if (settings.usageDate !== today) {
       settings.usageDate = today;
@@ -1034,7 +1123,6 @@
     const isLight = settings.theme === "light";
     document.body.classList.toggle("light", isLight);
     $("themeBtn").textContent = isLight ? "🌙" : "☀️";
-    /* Item 17: Update meta theme-color dynamically */
     const meta = $("themeColorMeta");
     if (meta) meta.setAttribute("content", isLight ? "#f6f4fb" : "#0d0b14");
   }
@@ -1054,11 +1142,27 @@
     $("notebookOnlyToggle").textContent = settings.notebookOnly ? "📚 مصادري فقط: مفعل" : "📚 مصادري فقط: متوقف";
   }
 
+  function updateFooterModelDisplay(selectedMode, resolvedModelName) {
+    lastActiveResolvedModel = resolvedModelName;
+    if (selectedMode === "auto") {
+      $("activeProviderHint").textContent = `Auto • شغال دلوقتي: ${resolvedModelName}`;
+    } else {
+      const label = settings.provider === "chatgpt" ? "ChatGPT" : "Gemini";
+      $("activeProviderHint").textContent = `${label} • شغال دلوقتي: ${resolvedModelName}`;
+    }
+  }
+
   function updateUsageAndStatsUI() {
     const remaining = Math.max(0, DAILY_LIMIT - (settings.usageCount || 0));
     $("dailyUsageLabel").textContent = `باقي لك ${remaining} رسالة النهاردة`;
     $("drawerStatsLabel").textContent = `عدد محادثاتك: ${chats.length}، عدد مصادرك: ${sources.length}، عدد رسايلك النهاردة: ${settings.usageCount || 0}`;
-    $("activeProviderHint").textContent = `${settings.provider === "chatgpt" ? "ChatGPT" : "Gemini"} • ${settings.model}`;
+    const resolved =
+      settings.model === "auto"
+        ? (lastActiveResolvedModel && getAllValidModelsForProvider(settings.provider).includes(lastActiveResolvedModel) && lastActiveResolvedModel !== "auto"
+            ? lastActiveResolvedModel
+            : DEFAULT_PROVIDER_MODEL[settings.provider])
+        : settings.model;
+    updateFooterModelDisplay(settings.model, resolved);
   }
 
   /* Item 24: Lucky Day Banner */
@@ -1389,7 +1493,6 @@
     meta.appendChild(timeSpan);
 
     if (m.role === "user") {
-      /* Item 38: Edit user message button */
       const editBtn = document.createElement("button");
       editBtn.type = "button";
       editBtn.className = "tiny-btn";
@@ -1413,7 +1516,6 @@
       ttsBtn.textContent = "🔊 استماع";
       ttsBtn.addEventListener("click", () => toggleSpeakMessage(m, el));
 
-      /* Item 34: Single AI response PDF export button */
       const pdfBtn = document.createElement("button");
       pdfBtn.type = "button";
       pdfBtn.className = "tiny-btn";
@@ -1468,7 +1570,6 @@
     const grid = document.createElement("div");
     grid.className = "quick-grid";
 
-    /* Item 30: Quick cards populate input only (do not auto-send) */
     const cards = [
       { label: "🌐 أخبار التكنولوجيا", prompt: "ما أهم أخبار التكنولوجيا اليوم؟" },
       { label: "📅 خطة مذاكرة", prompt: "ساعدني في عمل خطة مذاكرة منظمة" },
@@ -1497,7 +1598,6 @@
     const container = $("chat");
     container.textContent = "";
 
-    /* Item 15: Quick cards appear ONLY when chat is empty */
     if (!chat.messages.length) {
       renderWelcomeView(container);
       return;
@@ -1512,7 +1612,7 @@
   }
 
   /* ==========================================================================
-     PHASE 3: MULTI-PROVIDER STREAMING, AUTO-SUMMARY & FAILOVER (Items 5,6,9,11,41,42)
+     PHASE 3: MULTI-PROVIDER STREAMING, 404 FALLBACK & AUTO-SUMMARY
      ========================================================================== */
   function hasAnyApiKey() {
     return (settings.apiKeys.gemini?.length || 0) > 0 || (settings.apiKeys.chatgpt?.length || 0) > 0;
@@ -1523,7 +1623,7 @@
   }
 
   /* Item 5: Auto-summary when chat has > 12 messages */
-  async function ensureHistorySummary(chat, provider, activeKey) {
+  async function ensureHistorySummary(chat, provider, activeKey, summaryModel) {
     if (chat.messages.length <= 12) return chat.historySummary || "";
     const olderCount = chat.messages.length - 12;
     if (chat.summarizedCount >= olderCount && chat.historySummary) {
@@ -1541,11 +1641,18 @@
       const prompt = `لخّص بداية هذه المحادثة في 3 جمل قصيرة ومفيدة بالعربية للحفاظ على السياق:\n${localCondensed}`;
       if (provider === "gemini") {
         const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(settings.model)}:generateContent?key=${encodeURIComponent(activeKey)}`,
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(summaryModel)}:generateContent?key=${encodeURIComponent(activeKey)}`,
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }] })
+            body: JSON.stringify({
+              contents: [{ role: "user", parts: [{ text: prompt }] }],
+              generationConfig: {
+                thinking_config: {
+                  thinking_level: getDefaultThinkingLevelForModel(summaryModel)
+                }
+              }
+            })
           }
         );
         if (res.ok) {
@@ -1561,7 +1668,7 @@
             Authorization: `Bearer ${activeKey}`
           },
           body: JSON.stringify({
-            model: settings.model,
+            model: summaryModel,
             messages: [{ role: "user", content: prompt }]
           })
         });
@@ -1612,16 +1719,30 @@
     }
   }
 
-  /* Item 11: Real-time SSE Streaming for both Gemini and ChatGPT + Item 42 Multi-key Failover */
-  async function streamWithFailover({ provider, model, sysText, enabledSources, recentMessages, aiBubbleTextEl, aiMsgObj, abortSignal }) {
+  /* SSE Streaming + 404 Model Fallback + Multi-key Failover */
+  async function streamWithFailover({
+    provider,
+    initialModel,
+    isAutoSelection,
+    sysText,
+    enabledSources,
+    recentMessages,
+    aiBubbleTextEl,
+    aiMsgObj,
+    abortSignal
+  }) {
     const keys = getKeysForProvider(provider);
     if (!keys.length) {
       throw new Error(`لا يوجد مفتاح API مضاف لمزود ${provider === "chatgpt" ? "ChatGPT" : "Gemini"}.`);
     }
 
+    const fallbackModel = DEFAULT_PROVIDER_MODEL[provider];
+    let effectiveModel = initialModel;
+    let modelFallbackUsed = false;
     let lastError = null;
+    let kIdx = 0;
 
-    for (let kIdx = 0; kIdx < keys.length; kIdx++) {
+    while (kIdx < keys.length) {
       const apiKey = keys[kIdx];
       let receivedAnyChunk = false;
 
@@ -1641,7 +1762,6 @@
             contents.push({ role: "user", parts: nbParts }, { role: "model", parts: [{ text: "تم فهم مصادرك." }] });
           }
 
-          /* Item 6: Include each message's bound image in history */
           recentMessages.forEach((m) => {
             const parts = [{ text: m.text || "" }];
             if (m.image?.base64 && m.image?.mimeType) {
@@ -1650,15 +1770,26 @@
             contents.push({ role: m.role === "user" ? "user" : "model", parts });
           });
 
+          const resolvedThinkingLevel =
+            settings.model === effectiveModel && settings.thinkingLevel
+              ? settings.thinkingLevel
+              : getDefaultThinkingLevelForModel(effectiveModel);
+
+          /* Gemini Payload: ONLY thinking_level inside generationConfig */
           const payload = {
             system_instruction: { parts: [{ text: sysText }] },
-            contents
+            contents,
+            generationConfig: {
+              thinking_config: {
+                thinking_level: resolvedThinkingLevel
+              }
+            }
           };
           if (settings.webSearch && !settings.notebookOnly) {
             payload.tools = [{ google_search: {} }];
           }
 
-          const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`;
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(effectiveModel)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`;
           const res = await fetch(url, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -1672,11 +1803,9 @@
               const errJson = await res.json();
               errMsg = errJson?.error?.message || errMsg;
             } catch (_) {}
-            if ((res.status === 429 || res.status === 401 || res.status === 403) && kIdx < keys.length - 1) {
-              lastError = new Error(errMsg);
-              continue; // Silent failover to next key
-            }
-            throw new Error(errMsg);
+            const httpErr = new Error(errMsg);
+            httpErr.status = res.status;
+            throw httpErr;
           }
 
           const reader = res.body.getReader();
@@ -1754,7 +1883,7 @@
               Authorization: `Bearer ${apiKey}`
             },
             body: JSON.stringify({
-              model,
+              model: effectiveModel,
               messages: oaiMessages,
               stream: true
             }),
@@ -1767,11 +1896,9 @@
               const errJson = await res.json();
               errMsg = errJson?.error?.message || errMsg;
             } catch (_) {}
-            if ((res.status === 429 || res.status === 401 || res.status === 403) && kIdx < keys.length - 1) {
-              lastError = new Error(errMsg);
-              continue; // Silent failover to next key
-            }
-            throw new Error(errMsg);
+            const httpErr = new Error(errMsg);
+            httpErr.status = res.status;
+            throw httpErr;
           }
 
           const reader = res.body.getReader();
@@ -1807,9 +1934,39 @@
       } catch (err) {
         if (err.name === "AbortError") throw err;
         lastError = err;
-        if (!receivedAnyChunk && kIdx < keys.length - 1) {
-          continue; // Try next key silently
+
+        /* 404 Model Fallback: gemini-4-hydrogen for Gemini, gpt-6-luna for ChatGPT */
+        if (err.status === 404 && !modelFallbackUsed && effectiveModel !== fallbackModel) {
+          modelFallbackUsed = true;
+          effectiveModel = fallbackModel;
+          updateFooterModelDisplay(isAutoSelection ? "auto" : effectiveModel, effectiveModel);
+          continue;
         }
+
+        if (
+          !isAutoSelection &&
+          provider === "gemini" &&
+          PAID_ONLY_GEMINI_MODELS.has(effectiveModel) &&
+          (err.status === 400 || err.status === 403 || err.status === 429 || /billing|quota|paid|tier|free/i.test(err.message || ""))
+        ) {
+          throw new Error(PAID_MODEL_MSG);
+        }
+        if (
+          isAutoSelection &&
+          provider === "gemini" &&
+          PAID_ONLY_GEMINI_MODELS.has(effectiveModel) &&
+          (err.status === 400 || err.status === 403 || err.status === 429 || /billing|quota|paid|tier|free/i.test(err.message || ""))
+        ) {
+          effectiveModel = "gemini-4-hydrogen";
+          updateFooterModelDisplay("auto", effectiveModel);
+          continue;
+        }
+
+        if (!receivedAnyChunk && (err.status === 429 || err.status === 401 || err.status === 403) && kIdx < keys.length - 1) {
+          kIdx += 1;
+          continue;
+        }
+
         throw err;
       }
     }
@@ -1823,13 +1980,11 @@
     const text = (overrideText !== undefined ? overrideText : $("promptInput").value).trim();
     if (!text && !pendingImage) return;
 
-    /* Item 14: Block sending over 8000 characters */
     if (text.length > MAX_CHARS) {
-      showToast("تجاوزت الحد الأقصى (8000 حرف)");
+      showToast(`تجاوزت الحد الأقصى (${MAX_CHARS} حرف)`);
       return;
     }
 
-    /* Item 19: Prevent sending before API key is configured */
     if (!hasAnyApiKey()) {
       openModal("onboardingModal");
       return;
@@ -1849,7 +2004,6 @@
 
     const chat = getCurrentChat();
 
-    /* Item 38: If editing an existing user message, truncate old AI reply & turns after it */
     if (editingMessageId) {
       const editIdx = chat.messages.findIndex((m) => m.id === editingMessageId);
       if (editIdx >= 0) {
@@ -1862,7 +2016,6 @@
       chat.title = text.slice(0, 36);
     }
 
-    /* Item 3, 6, 13: UUID, image bound inside message object, timestamp: Date.now() */
     const userMsg = {
       id: generateUUID(),
       role: "user",
@@ -1870,6 +2023,15 @@
       image: pendingImage ? { ...pendingImage } : null,
       timestamp: Date.now()
     };
+
+    const enabledSources = sources.filter((s) => s.enabled);
+    const provider = settings.provider || "gemini";
+    const isAutoSelection = settings.model === "auto";
+    const chosenModel = isAutoSelection
+      ? resolveAutoModel(provider, userMsg.text, enabledSources, Boolean(userMsg.image))
+      : settings.model;
+
+    updateFooterModelDisplay(settings.model, chosenModel);
 
     chat.messages.push(userMsg);
     chat.updatedAt = Date.now();
@@ -1886,20 +2048,18 @@
     await saveSettingsToDB();
     await saveChatToDB(chat);
     updateUsageAndStatsUI();
+    updateFooterModelDisplay(settings.model, chosenModel);
     renderChatList();
 
-    /* Item 31: Haptic feedback on send */
     if (!settings.focusMode && navigator.vibrate) {
       try { navigator.vibrate(10); } catch (_) {}
     }
 
-    /* Item 2: Partial DOM update instead of re-rendering whole chat */
     const container = $("chat");
     const welcomeEl = container.querySelector(".welcome");
     if (welcomeEl) welcomeEl.remove();
     container.appendChild(createMessageNode(userMsg));
 
-    /* Create empty streaming AI message node */
     const aiMsg = {
       id: generateUUID(),
       role: "ai",
@@ -1913,7 +2073,6 @@
     container.appendChild(aiNode);
     container.scrollTop = container.scrollHeight;
 
-    /* Item 9: AbortController + 60s timeout ("النت بطيء") */
     currentAbortController = new AbortController();
     let timedOut = false;
     const timeoutId = setTimeout(() => {
@@ -1924,11 +2083,9 @@
     setBusyState(true);
 
     try {
-      const provider = settings.provider || "gemini";
       const keys = getKeysForProvider(provider);
-      const summary = await ensureHistorySummary(chat, provider, keys[0]);
+      const summary = await ensureHistorySummary(chat, provider, keys[0], chosenModel);
 
-      const enabledSources = sources.filter((s) => s.enabled);
       let sysText = settings.persona || DEFAULT_PERSONA;
       if (summary) {
         sysText += `\n\n[ملخص بداية المحادثة السابقة]: ${summary}`;
@@ -1941,7 +2098,8 @@
 
       await streamWithFailover({
         provider,
-        model: settings.model,
+        initialModel: chosenModel,
+        isAutoSelection,
         sysText,
         enabledSources,
         recentMessages,
@@ -1969,7 +2127,6 @@
       chat.updatedAt = Date.now();
       await saveChatToDB(chat);
 
-      /* Replace streaming node with finalized message node (with web sources & actions) */
       const finalizedNode = createMessageNode(aiMsg);
       aiNode.replaceWith(finalizedNode);
       container.scrollTop = container.scrollHeight;
@@ -1980,7 +2137,6 @@
   /* ==========================================================================
      PHASE 4: VOICE INPUT, PDF EXPORT, PRICING, ONBOARDING & EVENTS
      ========================================================================== */
-  /* Item 8: Mic with rec.onend, window.onbeforeunload, and 60s timeout */
   let rec = null;
   let micTimeoutId = null;
 
@@ -2033,7 +2189,6 @@
     stopActiveSpeech();
   };
 
-  /* Item 34: Clean PDF Export via window.print() */
   function exportFullChatPDF() {
     closeAll();
     document.querySelectorAll("#chat .msg").forEach((el) => el.classList.remove("printing-hidden"));
@@ -2054,7 +2209,6 @@
     }, 500);
   }
 
-  /* Items 21, 22, 23, 24: Pricing Modal with Student (50%), Tech (23%), and Lucky Day (+10%) */
   function renderPricingCards() {
     const isStudent = $("studentDiscountToggle").checked;
     const isTech = $("techDiscountToggle").checked;
@@ -2130,17 +2284,38 @@
     });
   }
 
-  /* Items 41 & 42: Provider Model Selector + Multi-Key Management in Settings */
+  /* Model Dropdown Population with "auto - تلقائي" at the top */
   function populateModelOptions(selectEl, provider, selectedModel) {
     const models = PROVIDER_MODELS[provider] || PROVIDER_MODELS.gemini;
     selectEl.textContent = "";
+
+    const autoOpt = document.createElement("option");
+    autoOpt.value = "auto";
+    autoOpt.textContent = "auto - تلقائي";
+    selectEl.appendChild(autoOpt);
+
     models.forEach((m) => {
       const opt = document.createElement("option");
       opt.value = m;
       opt.textContent = m;
       selectEl.appendChild(opt);
     });
-    selectEl.value = models.includes(selectedModel) ? selectedModel : models[0];
+
+    if (selectedModel === "auto" || models.includes(selectedModel)) {
+      selectEl.value = selectedModel;
+    } else {
+      selectEl.value = "auto";
+    }
+  }
+
+  function syncThinkingLevelFieldVisibility(provider, selectedModel) {
+    const field = $("thinkingLevelField");
+    if (!field) return;
+    const isGemini = provider === "gemini";
+    field.style.display = isGemini ? "block" : "none";
+    if (isGemini) {
+      $("thinkingLevelSelect").value = getDefaultThinkingLevelForModel(selectedModel);
+    }
   }
 
   function renderProviderKeysList() {
@@ -2208,7 +2383,6 @@
     return true;
   }
 
-  /* Item 16: Note Modal Unsaved Confirmation & Draft Persistence */
   function isNoteModalOpenWithUnsavedChanges() {
     if (!$("noteModal").classList.contains("show")) return false;
     const t = $("noteTitleInput").value.trim();
@@ -2243,8 +2417,13 @@
   function openModal(id) {
     closeAll(true);
     if (id === "settingsModal") {
-      $("providerSelect").value = settings.provider || "gemini";
-      populateModelOptions($("modelSelect"), settings.provider || "gemini", settings.model);
+      const prov = settings.provider || "gemini";
+      $("providerSelect").value = prov;
+      populateModelOptions($("modelSelect"), prov, settings.model);
+      syncThinkingLevelFieldVisibility(prov, settings.model);
+      if (settings.thinkingLevel) {
+        $("thinkingLevelSelect").value = settings.thinkingLevel;
+      }
       $("personaInput").value = settings.persona || DEFAULT_PERSONA;
       $("apiKeyInput").value = "";
       renderProviderKeysList();
@@ -2259,19 +2438,19 @@
     } else if (id === "pricingModal") {
       renderPricingCards();
     } else if (id === "onboardingModal") {
-      $("onboardProviderSelect").value = settings.provider || "gemini";
-      populateModelOptions($("onboardModelSelect"), settings.provider || "gemini", settings.model);
+      const prov = settings.provider || "gemini";
+      $("onboardProviderSelect").value = prov;
+      populateModelOptions($("onboardModelSelect"), prov, settings.model);
     }
     $("overlay").classList.add("show");
     $(id).classList.add("show");
   }
 
-  /* Item 14 & 29: Update Character Counter & Growing Send Button */
   function updateComposerState() {
     const val = $("promptInput").value;
     const len = val.length;
     const counter = $("charCounter");
-    counter.textContent = `${len} / 8000 حرف`;
+    counter.textContent = `${len} / ${MAX_CHARS} حرف`;
     counter.classList.toggle("over-limit", len > MAX_CHARS);
 
     const sendBtn = $("sendBtn");
@@ -2329,7 +2508,6 @@
   $("closeNoteModalBtn").addEventListener("click", () => closeAll(false));
   $("luckyBanner").addEventListener("click", () => openModal("pricingModal"));
 
-  /* Item 15: Welcome Home Button in Header */
   $("welcomeHomeBtn").addEventListener("click", () => {
     const current = getCurrentChat();
     if (current.messages.length === 0) {
@@ -2339,21 +2517,18 @@
     }
   });
 
-  /* Item 39: Focus Mode Toggle */
   $("focusModeBtn").addEventListener("click", async () => {
     settings.focusMode = !settings.focusMode;
     await saveSettingsToDB();
     applyFocusMode();
   });
 
-  /* Item 17: Theme Toggle */
   $("themeBtn").addEventListener("click", async () => {
     settings.theme = settings.theme === "dark" ? "light" : "dark";
     await saveSettingsToDB();
     applyTheme();
   });
 
-  /* Item 28: Mutually Exclusive Chips */
   $("webToggle").addEventListener("click", async () => {
     settings.webSearch = !settings.webSearch;
     if (settings.webSearch) settings.notebookOnly = false;
@@ -2371,11 +2546,8 @@
   $("newChatBtn").addEventListener("click", createNewChat);
   $("newChatQuick").addEventListener("click", createNewChat);
   $("exportFullChatPdfBtn").addEventListener("click", exportFullChatPDF);
-
-  /* Item 33: Instant Chat Search */
   $("chatSearchInput").addEventListener("input", renderChatList);
 
-  /* Pricing Toggles (Items 22 & 23) */
   $("studentDiscountToggle").addEventListener("change", (e) => {
     if (e.target.checked) $("techDiscountToggle").checked = false;
     renderPricingCards();
@@ -2385,11 +2557,20 @@
     renderPricingCards();
   });
 
-  /* Settings Provider & Multi-Key Events (Items 10, 41, 42) */
   $("providerSelect").addEventListener("change", (e) => {
     const prov = e.target.value;
     populateModelOptions($("modelSelect"), prov, settings.model);
+    syncThinkingLevelFieldVisibility(prov, $("modelSelect").value);
     renderProviderKeysList();
+  });
+
+  $("modelSelect").addEventListener("change", (e) => {
+    const chosen = e.target.value;
+    const prov = $("providerSelect").value;
+    syncThinkingLevelFieldVisibility(prov, chosen);
+    if (prov === "gemini") {
+      notifyIfPaidModelOnFreePlan(chosen);
+    }
   });
 
   $("toggleInputKeyVisBtn").addEventListener("click", () => {
@@ -2418,17 +2599,35 @@
     }
     settings.provider = prov;
     settings.model = $("modelSelect").value;
+    settings.thinkingLevel =
+      prov === "gemini"
+        ? $("thinkingLevelSelect").value
+        : getDefaultThinkingLevelForModel(settings.model);
     settings.persona = $("personaInput").value.trim() || DEFAULT_PERSONA;
+
+    lastActiveResolvedModel =
+      settings.model === "auto"
+        ? DEFAULT_PROVIDER_MODEL[prov]
+        : settings.model;
+
     await saveSettingsToDB();
     updateUsageAndStatsUI();
     renderMessages();
     closeAll(true);
+    if (prov === "gemini" && notifyIfPaidModelOnFreePlan(settings.model)) {
+      return;
+    }
     showToast("تم حفظ الإعدادات");
   });
 
-  /* Onboarding Events (Item 19) */
+  /* Onboarding Events */
   $("onboardProviderSelect").addEventListener("change", (e) => {
-    populateModelOptions($("onboardModelSelect"), e.target.value, "");
+    populateModelOptions($("onboardModelSelect"), e.target.value, "auto");
+  });
+  $("onboardModelSelect").addEventListener("change", (e) => {
+    if ($("onboardProviderSelect").value === "gemini") {
+      notifyIfPaidModelOnFreePlan(e.target.value);
+    }
   });
   $("toggleOnboardKeyVisBtn").addEventListener("click", () => {
     const inp = $("onboardKeyInput");
@@ -2445,7 +2644,12 @@
     const prov = $("onboardProviderSelect").value;
     settings.provider = prov;
     settings.model = $("onboardModelSelect").value;
+    settings.thinkingLevel = getDefaultThinkingLevelForModel(settings.model);
     settings.onboardingDone = true;
+    lastActiveResolvedModel =
+      settings.model === "auto"
+        ? DEFAULT_PROVIDER_MODEL[prov]
+        : settings.model;
     await addKeyToProvider(prov, key);
     await saveSettingsToDB();
     updateUsageAndStatsUI();
@@ -2454,7 +2658,7 @@
     showToast("أهلاً بك في ArHor 🚀");
   });
 
-  /* Code block copy delegation (Item 37) */
+  /* Code block copy delegation */
   $("chat").addEventListener("click", (e) => {
     const copyBtn = e.target.closest('[data-action="copy-code"]');
     if (!copyBtn) return;
@@ -2466,7 +2670,6 @@
     }
   });
 
-  /* Send / Stop button (Item 9 & 29) */
   $("sendBtn").addEventListener("click", () => {
     if (isBusy && currentAbortController) {
       currentAbortController.abort();
@@ -2490,7 +2693,6 @@
     }
   });
 
-  /* Image Attachment */
   $("attachImgBtn").addEventListener("click", () => $("chatImgInput").click());
   $("chatImgInput").addEventListener("change", (e) => {
     const f = e.target.files?.[0];
@@ -2515,7 +2717,6 @@
     updateComposerState();
   });
 
-  /* Notebook File Upload & Quick Actions */
   $("uploadSourceBtn").addEventListener("click", () => $("sourceFileInput").click());
   $("sourceFileInput").addEventListener("change", async (e) => {
     for (const f of Array.from(e.target.files || [])) {
@@ -2567,7 +2768,6 @@
     sendMessage(btn.dataset.instruction);
   });
 
-  /* Item 16: Add Note Modal with Auto-Saved Draft */
   $("addNoteBtn").addEventListener("click", () => openModal("noteModal"));
   function saveNoteDraft() {
     localStorage.setItem(
@@ -2604,7 +2804,7 @@
   /* ==========================================================================
      BOOTSTRAP APPLICATION
      ========================================================================== */
-  (async function bootstrap() {
+  async function bootstrap() {
     await initDB();
     await loadAllAppData();
     applyTheme();
@@ -2620,8 +2820,10 @@
     if (!settings.onboardingDone && !hasAnyApiKey()) {
       openModal("onboardingModal");
     }
-  })();
+  }
+
+  bootstrap();
 </script>
 </body>
 
-  </html>
+        </html>
